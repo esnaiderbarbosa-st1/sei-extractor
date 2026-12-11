@@ -271,18 +271,20 @@
   };
 
   const extrairObjetoResumo = (docs, fullCorpus) => {
-    const mObj = fullCorpus.match(/(?:Objeto|Descricao\s+do\s+Material|Descricao\s+do\s+Objeto)[:\s-]+([^\n\r]{5,90})/i);
+    const mObj = fullCorpus.match(/(?:Objeto|Descri\u00e7\u00e3o\s+do\s+Material|Descricao\s+do\s+Material|Descri\u00e7\u00e3o\s+do\s+Objeto|Descricao\s+do\s+Objeto)[:\s-]+([^\n\r]{5,90})/i);
     if (mObj) {
-      const limpo = clean(mObj[1]).replace(/\s*(?:Prazo|Valor|Vigencia|Quant\.?).*$/i, "").trim();
+      const limpo = clean(mObj[1]).replace(/\s*(?:Prazo|Valor|Vig\u00eancia|Vigencia|Quant\.?).*$/i, "").trim();
       if (limpo.length >= 4) return limpo.slice(0, 45);
     }
-    const mMat = fullCorpus.match(/\b(HD\s+Externo[^\n|]{0,35}|Veicul[^\n|]{0,35}|Caminha[^\n|]{0,35}|Equipamento[^\n|]{0,35})/i);
+    const mMat = fullCorpus.match(/\b(HD\s+Externo[^\n|]{0,35}|Ve\u00edcul[^\n|]{0,35}|Veicul[^\n|]{0,35}|Caminh\u00e3[^\n|]{0,35}|Caminha[^\n|]{0,35}|Equipamento[^\n|]{0,35})/i);
     if (mMat) return clean(mMat[1]).slice(0, 45);
     return "Objeto_SEI";
   };
 
   const buildPrefixoPastaVirtual = (contrato, objeto) => {
-    const cParte = contrato && contrato !== "Nao identificado" ? `Contrato_${safeName(contrato)}` : "Sem_Contrato";
+    const cParte = contrato && contrato !== "N\u00e3o identificado" && contrato !== "Nao identificado"
+      ? `Contrato_${safeName(contrato)}`
+      : "Sem_Contrato";
     const oParte = objeto ? safeName(objeto) : "Objeto_SEI";
     return `${cParte}__${oParte}`;
   };
@@ -309,7 +311,7 @@
     }
 
     const cnpjMatch = fullCorpus.match(/\b\d{2}\.\d{3}\.\d{3}\/\d{4}-\d{2}\b/);
-    return cnpjMatch ? `CNPJ ${cnpjMatch[0]}` : "Nao identificada";
+    return cnpjMatch ? `CNPJ ${cnpjMatch[0]}` : "N\u00e3o identificada";
   };
 
   const analisarPreConformidade = (docs, procNum) => {
@@ -321,7 +323,7 @@
     const fullCorpus = docs.map(d => `[DOC ${d.n} | ${d.titulo} | ID ${d.idDocumento}]\n${d.texto}`).join("\n\n");
 
     const contratoMatch = fullCorpus.match(/Contrato(?:\s+Administrativo)?\s*n[o\u00ba\u00b0.]*\s*([\d./-]+)/i);
-    const contrato = contratoMatch ? contratoMatch[1] : "Nao identificado";
+    const contrato = contratoMatch ? contratoMatch[1] : "N\u00e3o identificado";
     const contratada = extrairContratada(docs, fullCorpus);
     const objetoResumo = extrairObjetoResumo(docs, fullCorpus);
     const prefixoArquivos = buildPrefixoPastaVirtual(contrato, objetoResumo);
@@ -337,7 +339,7 @@
 
     const valorRef = candidatosContrato.length
       ? candidatosContrato.sort((a, b) => b.val - a.val)[0].raw
-      : (todosValores.sort((a, b) => b.val - a.val)[0]?.raw || "Nao identificado");
+      : (todosValores.sort((a, b) => b.val - a.val)[0]?.raw || "N\u00e3o identificado");
 
     const matchDoc = (d, rxTitulo, rxCabecalho) => {
       const cab = (d.texto || "").slice(0, 450);
@@ -368,39 +370,39 @@
       findings.push({
         id: nextId(),
         sev: "CRIT",
-        label: "Critico • Integridade da Leitura",
-        titulo: `${docsSemLeitura.length} documento(s) sem texto extraivel, com imagem/OCR pendente ou falha`,
-        desc: "Estes documentos nao tiveram texto extraido pelo leitor automatico e exigem conferencia visual direta no SEI.",
+        label: `Cr\u00edtico \u2022 Integridade da Leitura`,
+        titulo: `${docsSemLeitura.length} documento(s) sem texto extra\u00edvel, com imagem/OCR pendente ou falha`,
+        desc: "Estes documentos n\u00e3o tiveram texto extra\u00eddo pelo leitor autom\u00e1tico e exigem confer\u00eancia visual direta no SEI.",
         docs: "Conferir no SEI os documentos listados abaixo:",
         docsLista: docsSemLeitura.map(d =>
           `Doc. ${d.n} - ${d.titulo} | ID SEI: ${d.idDocumento || "sem ID"} | Status: ${d.status}`
         ),
-        diligencia: `Realizar conferencia visual direta nos autos dos documentos sem texto extraido/OCR (${docsSemLeitura.map(d => `${d.titulo} - ID ${d.idDocumento}`).join(", ")}).`
+        diligencia: `Realizar confer\u00eancia visual direta nos autos dos documentos sem texto extra\u00eddo/OCR (${docsSemLeitura.map(d => `${d.titulo} - ID ${d.idDocumento}`).join(", ")}).`
       });
     } else {
       okItems.push({
-        titulo: "100% dos documentos com texto extraido",
-        detalhe: `Todos os ${docs.length} documentos da arvore tiveram texto extraido sem arquivos sem OCR ou falhas.`
+        titulo: "100% dos documentos com texto extra\u00eddo",
+        detalhe: `Todos os ${docs.length} documentos da \u00e1rvore tiveram texto extra\u00eddo sem arquivos sem OCR ou falhas.`
       });
     }
 
     if (docsPaginasParciais.length) {
       okItems.push({
-        titulo: "PDFs com texto extraido e paginas pontuais sem camada de texto",
+        titulo: "PDFs com texto extra\u00eddo e p\u00e1ginas pontuais sem camada de texto",
         detalhe: docsPaginasParciais.map(d =>
-          `Doc. ${d.n} (${d.titulo} - ID ${d.idDocumento}): ${d.chars.toLocaleString("pt-BR")} chars extraidos; pag. sem texto: ${d.paginasSemTexto.join(", ")}`
-        ).join(" • ")
+          `Doc. ${d.n} (${d.titulo} - ID ${d.idDocumento}): ${d.chars.toLocaleString("pt-BR")} chars extra\u00eddos; p\u00e1g. sem texto: ${d.paginasSemTexto.join(", ")}`
+        ).join(` \u2022 `)
       });
     }
 
     const pecasEssenciais = [
-      { nome: "Contrato / Extrato / Adesao", lista: docsContrato, critico: true },
+      { nome: "Contrato / Extrato / Ades\u00e3o", lista: docsContrato, critico: true },
       { nome: "Nota de Empenho", lista: docsEmpenho, critico: true },
       { nome: "Nota Fiscal / DANFE", lista: docsNfe, critico: true },
-      { nome: "Termo de Recebimento Provisorio (TRP)", lista: docsTrp, critico: false },
+      { nome: "Termo de Recebimento Provis\u00f3rio (TRP)", lista: docsTrp, critico: false },
       { nome: "Termo de Recebimento Definitivo (TRD)", lista: docsTrd, critico: true },
-      { nome: "Relatorio / Portaria de Fiscalizacao", lista: docsFisc, critico: false },
-      { nome: "Certidoes de Regularidade", lista: docsCert, critico: false }
+      { nome: "Relat\u00f3rio / Portaria de Fiscaliza\u00e7\u00e3o", lista: docsFisc, critico: false },
+      { nome: "Certid\u00f5es de Regularidade", lista: docsCert, critico: false }
     ];
 
     const faltantes = pecasEssenciais.filter(p => p.lista.length === 0);
@@ -408,8 +410,8 @@
 
     if (presentes.length) {
       okItems.push({
-        titulo: `Pecas-chave identificadas (${presentes.length}/${pecasEssenciais.length})`,
-        detalhe: presentes.map(p => `${p.nome}: ${p.lista.map(d => `Doc. ${d.n}`).join(", ")}`).join(" • ")
+        titulo: `Pe\u00e7as-chave identificadas (${presentes.length}/${pecasEssenciais.length})`,
+        detalhe: presentes.map(p => `${p.nome}: ${p.lista.map(d => `Doc. ${d.n}`).join(", ")}`).join(` \u2022 `)
       });
     }
 
@@ -417,12 +419,12 @@
       findings.push({
         id: nextId(),
         sev: faltantes.some(f => f.critico) ? "CRIT" : "WARN",
-        label: "Instrucao • Pecas Faltantes",
-        titulo: `Peca(s) nao localizada(s) por titulo/cabecalho: ${faltantes.map(f => f.nome).join(", ")}`,
+        label: `Instru\u00e7\u00e3o \u2022 Pe\u00e7as Faltantes`,
+        titulo: `Pe\u00e7a(s) n\u00e3o localizada(s) por t\u00edtulo/cabe\u00e7alho: ${faltantes.map(f => f.nome).join(", ")}`,
         desc: "Verifique se esses documentos constam dentro de anexos PDF sem OCR, com nomenclatura diferente ou em processo vinculado.",
-        docs: "Conferir na arvore do processo SEI e nos documentos sem texto/OCR.",
+        docs: "Conferir na \u00e1rvore do processo SEI e nos documentos sem texto/OCR.",
         docsLista: [],
-        diligencia: `Verificar a juntada ou vinculacao aos autos de: ${faltantes.map(f => f.nome).join("; ")}.`
+        diligencia: `Verificar a juntada ou vincula\u00e7\u00e3o aos autos de: ${faltantes.map(f => f.nome).join("; ")}.`
       });
     }
 
@@ -439,14 +441,14 @@
       findings.push({
         id: nextId(),
         sev: "CRIT",
-        label: "Critico • Recebimento",
-        titulo: "Ocorrencia/ressalva no Recebimento Provisorio sem comprovacao de reparo no Definitivo",
-        desc: `O TRP registrou ressalva (${trechos}), enquanto o TRD/Fiscalizacao atestou recebimento definitivo sem juntar comprovacao do saneamento.`,
+        label: `Cr\u00edtico \u2022 Recebimento`,
+        titulo: "Ocorr\u00eancia/ressalva no Recebimento Provis\u00f3rio sem comprova\u00e7\u00e3o de reparo no Definitivo",
+        desc: `O TRP registrou ressalva (${trechos}), enquanto o TRD/Fiscaliza\u00e7\u00e3o atestou recebimento definitivo sem juntar comprova\u00e7\u00e3o do saneamento.`,
         docs: "Abrir no SEI:",
         docsLista: [...trpComRessalva, ...trdSemRessalva].map(d =>
           `Doc. ${d.n} - ${d.titulo} | ID SEI: ${d.idDocumento || "sem ID"}`
         ),
-        diligencia: "Comprovar documentalmente o reparo/saneamento das ocorrencias apontadas no Recebimento Provisorio antes do atesto definitivo e pagamento."
+        diligencia: "Comprovar documentalmente o reparo/saneamento das ocorr\u00eancias apontadas no Recebimento Provis\u00f3rio antes do atesto definitivo e pagamento."
       });
     }
 
@@ -459,14 +461,14 @@
       findings.push({
         id: nextId(),
         sev: "WARN",
-        label: "Divergencia • Chassi",
-        titulo: `Chassi(s) fora do padrao de 17 caracteres (${chassisInvalidos.map(c => `${c} [${c.length}c]`).join(", ")})`,
-        desc: "Foram detectados codigos de chassi com quantidade de caracteres diferente de 17 no texto extraido.",
+        label: `Diverg\u00eancia \u2022 Chassi`,
+        titulo: `Chassi(s) fora do padr\u00e3o de 17 caracteres (${chassisInvalidos.map(c => `${c} [${c.length}c]`).join(", ")})`,
+        desc: "Foram detectados c\u00f3digos de chassi com quantidade de caracteres diferente de 17 no texto extra\u00eddo.",
         docs: "Abrir no SEI:",
         docsLista: docsChassi.length
           ? docsChassi.map(d => `Doc. ${d.n} - ${d.titulo} | ID SEI: ${d.idDocumento || "sem ID"}`)
           : ["TRD, NF-e e CRLVs"],
-        diligencia: `Conferir e retificar as numeracoes de chassi com tamanho irregular (${chassisInvalidos.map(c => `${c} [${c.length} caracteres]`).join(", ")}) frente as NF-e e CRLVs.`
+        diligencia: `Conferir e retificar as numera\u00e7\u00f5es de chassi com tamanho irregular (${chassisInvalidos.map(c => `${c} [${c.length} caracteres]`).join(", ")}) frente \u00e0s NF-e e CRLVs.`
       });
     }
 
@@ -476,12 +478,12 @@
       findings.push({
         id: nextId(),
         sev: "WARN",
-        label: "Divergencia • Ano-Modelo",
-        titulo: `Combinacoes distintas de Ano Fab/Mod nos autos: ${anosEncontrados.join(" vs. ")}`,
-        desc: "Ha divergencia de ano de fabricacao/modelo entre os documentos extraidos.",
+        label: `Diverg\u00eancia \u2022 Ano-Modelo`,
+        titulo: `Combina\u00e7\u00f5es distintas de Ano Fab/Mod nos autos: ${anosEncontrados.join(" vs. ")}`,
+        desc: "H\u00e1 diverg\u00eancia de ano de fabrica\u00e7\u00e3o/modelo entre os documentos extra\u00eddos.",
         docs: "Abrir no SEI:",
         docsLista: docsAnos.map(d => `Doc. ${d.n} - ${d.titulo} | ID SEI: ${d.idDocumento || "sem ID"}`),
-        diligencia: `Esclarecer e uniformizar o ano de fabricacao/modelo (${anosEncontrados.join(" vs. ")}) entre os documentos do processo.`
+        diligencia: `Esclarecer e uniformizar o ano de fabrica\u00e7\u00e3o/modelo (${anosEncontrados.join(" vs. ")}) entre os documentos do processo.`
       });
     }
 
@@ -491,9 +493,9 @@
       findings.push({
         id: nextId(),
         sev: "WARN",
-        label: "Erro Material • Datas",
-        titulo: `Data(s) com ano truncado/anomalo: ${datasAnomalas.join(", ")}`,
-        desc: "Foi encontrada data com ano incompleto no texto extraido.",
+        label: `Erro Material \u2022 Datas`,
+        titulo: `Data(s) com ano truncado/an\u00f4malo: ${datasAnomalas.join(", ")}`,
+        desc: "Foi encontrada data com ano incompleto no texto extra\u00eddo.",
         docs: "Abrir no SEI:",
         docsLista: docsData.map(d => `Doc. ${d.n} - ${d.titulo} | ID SEI: ${d.idDocumento || "sem ID"}`),
         diligencia: `Saneamento de erro material na grafia de data(s) (${datasAnomalas.join(", ")}) nos documentos indicados.`
@@ -503,8 +505,8 @@
     const retencoes = [...fullCorpus.matchAll(/(?:IRPJ|IRRF|INSS|ISS|Reten[c\u00e7][a\u00e3]o|Desconto)[^\n]{0,60}R\$\s*([\d.]+,\d{2})/gi)];
     if (retencoes.length && docsNfe.length) {
       okItems.push({
-        titulo: "Retencao tributaria identificada nas NF-e / documentos",
-        detalhe: `${retencoes.length} referencia(s) de retencao/desconto localizada(s); conferir retencoes na liquidacao.`
+        titulo: `Reten\u00e7\u00e3o tribut\u00e1ria identificada nas NF-e / documentos`,
+        detalhe: `${retencoes.length} refer\u00eancia(s) de reten\u00e7\u00e3o/desconto localizada(s); conferir reten\u00e7\u00f5es na liquida\u00e7\u00e3o.`
       });
     }
 
@@ -519,7 +521,7 @@
       const anosPlaca = [...new Set([...contextoPlaca.matchAll(/\b(20\d{2}\s*\/\s*20\d{2})\b/g)].map(m => m[1].replace(/\s+/g, "")))];
 
       const chassisFormatados = chassisPlaca.length
-        ? chassisPlaca.map(c => c.length === 17 ? `${c} (17c OK)` : `${c} (${c.length}c INVALIDO)`).join(" | ")
+        ? chassisPlaca.map(c => c.length === 17 ? `${c} (17c OK)` : `${c} (${c.length}c INV\u00c1LIDO)`).join(" | ")
         : "Conferir no SEI";
 
       const temChassiInvalido = chassisPlaca.some(c => c.length !== 17);
@@ -530,8 +532,8 @@
 
       const motivos = [];
       if (temChassiInvalido) {
-        const inv = chassisPlaca.filter(c => c.length !== 17).map(c => `${c} tem ${c.length} digitos (esperado 17)`).join("; ");
-        motivos.push(`Chassi invalido: ${inv}`);
+        const inv = chassisPlaca.filter(c => c.length !== 17).map(c => `${c} tem ${c.length} d\u00edgitos (esperado 17)`).join("; ");
+        motivos.push(`Chassi inv\u00e1lido: ${inv}`);
       }
       if (temMultiChassi) {
         motivos.push("Mais de um chassi associado ao mesmo contexto");
@@ -540,7 +542,7 @@
         motivos.push(`Ano-modelo divergente (${anosPlaca.join(" vs. ")})`);
       }
       if (temRessalvaPlaca) {
-        motivos.push("Ressalva/ocorrencia textual proxima a placa");
+        motivos.push("Ressalva/ocorr\u00eancia textual pr\u00f3xima \u00e0 placa");
       }
 
       return {
@@ -551,7 +553,7 @@
         anos: anosPlaca.join(" vs. ") || "Conferir",
         diffAno,
         docsRef: docsPlaca.map(d => `Doc.${d.n}`).join(", ") || "-",
-        obs: motivos.length ? motivos.join(" • ") : "OK na extracao textual"
+        obs: motivos.length ? motivos.join(` \u2022 `) : `OK na extra\u00e7\u00e3o textual`
       };
     });
 
@@ -574,7 +576,7 @@
         tipo: d.tipo,
         status: d.status,
         chars: d.chars,
-        baixado: d.arquivoBaixado ? d.nomeArquivo : "nao",
+        baixado: d.arquivoBaixado ? d.nomeArquivo : "n\u00e3o",
         alerta: docsSemLeitura.includes(d)
       }))
     };
@@ -585,7 +587,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Pre-Conformidade SEI - ${escHtml(auditData.processo)}</title>
+  <title>Pr\u00e9-Conformidade SEI - ${escHtml(auditData.processo)}</title>
   <style>
     :root {
       --bg: #0b0f17;
@@ -741,19 +743,19 @@
   <div class="container">
     <header>
       <div>
-        <div class="eyebrow">Painel de Pre-Conformidade • SEI Extractor v5.2</div>
+        <div class="eyebrow">Painel de Pr\u00e9-Conformidade \u2022 SEI Extractor v5.2</div>
         <h1>Processo SEI n\u00ba ${escHtml(auditData.processo)}</h1>
         <div class="meta">
           <span><strong>Contrato:</strong> ${escHtml(auditData.contrato)}</span>
           <span><strong>Contratada:</strong> ${escHtml(auditData.contratada)}</span>
           <span><strong>Objeto:</strong> ${escHtml(auditData.objetoResumo)}</span>
-          <span><strong>Valor Referencia:</strong> ${escHtml(auditData.valorRef)}</span>
+          <span><strong>Valor Refer\u00eancia:</strong> ${escHtml(auditData.valorRef)}</span>
           <span><strong>Gerado em:</strong> ${new Date().toLocaleString("pt-BR")}</span>
         </div>
       </div>
       <div class="header-actions">
         <button onclick="gerarMinuta()">Atualizar Minuta</button>
-        <button class="primary" onclick="copiarMinuta()">Copiar Minuta de Diligencia</button>
+        <button class="primary" onclick="copiarMinuta()">Copiar Minuta de Dilig\u00eancia</button>
         <button onclick="window.print()">Imprimir / Salvar PDF</button>
       </div>
     </header>
@@ -763,9 +765,9 @@
     <div class="toolbar">
       <div class="filters">
         <button class="chip active" onclick="setFilter('ALL', this)">Todos os Achados</button>
-        <button class="chip" onclick="setFilter('CRIT', this)">Criticos / Sem Leitura</button>
-        <button class="chip" onclick="setFilter('WARN', this)">Divergencias / Atencao</button>
-        <button class="chip" onclick="setFilter('PEND', this)">Pendentes de Conferencia</button>
+        <button class="chip" onclick="setFilter('CRIT', this)">Cr\u00edticos / Sem Leitura</button>
+        <button class="chip" onclick="setFilter('WARN', this)">Diverg\u00eancias / Aten\u00e7\u00e3o</button>
+        <button class="chip" onclick="setFilter('PEND', this)">Pendentes de Confer\u00eancia</button>
       </div>
       <input id="searchInput" class="search" type="text" placeholder="Filtrar por documento, ID SEI, placa, chassi..." oninput="renderFindings()" />
     </div>
@@ -773,7 +775,7 @@
     <div class="grid-2">
       <div class="card">
         <h2>
-          <span>Pontos de Atencao &amp; Onde Conferir no SEI</span>
+          <span>Pontos de Aten\u00e7\u00e3o &amp; Onde Conferir no SEI</span>
           <span style="font-size:12px;color:var(--muted);font-weight:500;">Progresso salvo no navegador</span>
         </h2>
         <div id="findingsList"></div>
@@ -781,30 +783,30 @@
 
       <div>
         <div class="card">
-          <h2><span>O que Esta Consistente na Extracao</span></h2>
+          <h2><span>O que Est\u00e1 Consistente na Extra\u00e7\u00e3o</span></h2>
           <div id="okList"></div>
         </div>
 
         <div class="card">
-          <h2><span>Minuta Previa de Diligencia / Analise</span></h2>
-          <p style="font-size:12px;color:var(--muted);">Inclui automaticamente os itens marcados como "Incluir na diligencia".</p>
+          <h2><span>Minuta Pr\u00e9via de Dilig\u00eancia / An\u00e1lise</span></h2>
+          <p style="font-size:12px;color:var(--muted);">Inclui automaticamente os itens marcados como "Incluir na dilig\u00eancia".</p>
           <textarea id="draftText" class="draft-box"></textarea>
         </div>
       </div>
     </div>
 
     <div class="card" id="itemsCard" style="display:none;">
-      <h2><span>Cruzamento de Bens / Veiculos Identificados (Placas, Chassis e Ano-Modelo)</span></h2>
+      <h2><span>Cruzamento de Bens / Ve\u00edculos Identificados (Placas, Chassis e Ano-Modelo)</span></h2>
       <div class="table-wrap"><table id="itemsTable"></table></div>
     </div>
 
     <div class="card">
-      <h2><span>Mapa Completo dos Documentos Extraidos</span></h2>
+      <h2><span>Mapa Completo dos Documentos Extra\u00eddos</span></h2>
       <div class="table-wrap"><table id="docsTable"></table></div>
     </div>
   </div>
 
-  <div class="toast" id="toast">Minuta copiada para a area de transferencia!</div>
+  <div class="toast" id="toast">Minuta copiada para a \u00e1rea de transfer\u00eancia!</div>
 
   <script>
     const AUDIT_DATA = ${JSON.stringify(auditData, null, 2)};
@@ -845,24 +847,24 @@
 
       document.getElementById("kpis").innerHTML = \`
         <div class="kpi">
-          <div class="kpi-label">Documentos na Arvore</div>
+          <div class="kpi-label">Documentos na \u00c1rvore</div>
           <div class="kpi-val">\${AUDIT_DATA.docsTotal}</div>
           <div class="kpi-sub">\${AUDIT_DATA.docsSemTexto} sem texto/OCR completo</div>
         </div>
         <div class="kpi">
-          <div class="kpi-label">Alertas Criticos</div>
+          <div class="kpi-label">Alertas Cr\u00edticos</div>
           <div class="kpi-val c-crit">\${critCount}</div>
-          <div class="kpi-sub">Conferencia prioritaria no SEI</div>
+          <div class="kpi-sub">Confer\u00eancia priorit\u00e1ria no SEI</div>
         </div>
         <div class="kpi">
-          <div class="kpi-label">Pontos de Atencao</div>
+          <div class="kpi-label">Pontos de Aten\u00e7\u00e3o</div>
           <div class="kpi-val c-warn">\${warnCount}</div>
-          <div class="kpi-sub">Divergencias ou erros materiais</div>
+          <div class="kpi-sub">Diverg\u00eancias ou erros materiais</div>
         </div>
         <div class="kpi">
           <div class="kpi-label">Itens Conformes</div>
           <div class="kpi-val c-ok">\${AUDIT_DATA.okItems.length}</div>
-          <div class="kpi-sub">Validacoes preliminares OK</div>
+          <div class="kpi-sub">Valida\u00e7\u00f5es preliminares OK</div>
         </div>
         <div class="kpi">
           <div class="kpi-label">Conferidos pelo Analista</div>
@@ -885,7 +887,7 @@
       });
 
       if (!filtered.length) {
-        list.innerHTML = '<p style="color:var(--muted);font-size:13px;">Nenhum ponto de atencao para o filtro selecionado.</p>';
+        list.innerHTML = '<p style="color:var(--muted);font-size:13px;">Nenhum ponto de aten\u00e7\u00e3o para o filtro selecionado.</p>';
         return;
       }
 
@@ -909,7 +911,7 @@
             </div>
             <div class="check-group">
               <label><input type="checkbox" \${s.checked ? "checked" : ""} onchange="toggleCheck('\${f.id}')" /> Conferido no SEI</label>
-              <label><input type="checkbox" \${s.diligencia ? "checked" : ""} onchange="toggleDiligencia('\${f.id}')" /> Incluir na diligencia</label>
+              <label><input type="checkbox" \${s.diligencia ? "checked" : ""} onchange="toggleDiligencia('\${f.id}')" /> Incluir na dilig\u00eancia</label>
             </div>
           </div>
         \`;
@@ -930,7 +932,7 @@
         <thead>
           <tr>
             <th>Item</th><th>Placa</th><th>Chassi(s) e Contagem</th>
-            <th>Ano Fab/Mod</th><th>Docs SEI</th><th>Diagnostico</th>
+            <th>Ano Fab/Mod</th><th>Docs SEI</th><th>Diagn\u00f3stico</th>
           </tr>
         </thead>
         <tbody>
@@ -951,7 +953,7 @@
       document.getElementById("docsTable").innerHTML = \`
         <thead>
           <tr>
-            <th>#</th><th>Documento na Arvore</th><th>ID SEI</th>
+            <th>#</th><th>Documento na \u00c1rvore</th><th>ID SEI</th>
             <th>Tipo</th><th>Status</th><th>Chars</th><th>Arquivo Baixado</th>
           </tr>
         </thead>
@@ -974,12 +976,12 @@
       const selecionados = AUDIT_DATA.findings.filter(f => getItemState(f.id).diligencia);
       const linhas = selecionados.length
         ? selecionados.map((f, idx) => \`\${idx + 1}. \${f.diligencia}\`)
-        : ["Nenhum apontamento selecionado para diligencia."];
+        : ["Nenhum apontamento selecionado para dilig\u00eancia."];
       document.getElementById("draftText").value = [
-        \`PRE-CONFORMIDADE / DILIGENCIA - PROCESSO SEI n\u00ba \${AUDIT_DATA.processo}\`,
+        \`PR\u00c9-CONFORMIDADE / DILIG\u00caNCIA - PROCESSO SEI n\u00ba \${AUDIT_DATA.processo}\`,
         \`Contrato: \${AUDIT_DATA.contrato} | Contratada: \${AUDIT_DATA.contratada} | Objeto: \${AUDIT_DATA.objetoResumo}\`,
         "",
-        "Apos analise documental preliminar dos autos, solicitam-se os seguintes esclarecimentos e/ou saneamento:",
+        "Ap\u00f3s an\u00e1lise documental preliminar dos autos, solicitam-se os seguintes esclarecimentos e/ou saneamento:",
         "",
         ...linhas
       ].join("\\n");
@@ -1146,7 +1148,6 @@
   const auditData = analisarPreConformidade(results, processoNumero);
   window.__seiPreConformidade = auditData;
 
-  // Aplica o prefixo Contrato + Objeto aos nomes dos arquivos baixados nesta execucao
   for (const d of results) {
     if (d.arquivoBaixado && d.nomeArquivo && !d.nomeArquivo.startsWith(auditData.prefixoArquivos)) {
       d.nomeArquivo = `${auditData.prefixoArquivos}___${d.nomeArquivo}`;
@@ -1159,7 +1160,7 @@
     tipo: d.tipo,
     status: d.status,
     chars: d.chars,
-    baixado: d.arquivoBaixado ? d.nomeArquivo : "nao",
+    baixado: d.arquivoBaixado ? d.nomeArquivo : "n\u00e3o",
     alerta: d.chars < 250 || d.status === "ERRO" || d.status === "Somente imagem (sem OCR)" || d.status === "PDF sem texto (imagem/escaneado)"
   }));
 
