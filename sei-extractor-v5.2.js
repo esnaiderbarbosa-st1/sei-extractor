@@ -79,6 +79,11 @@
     };
   };
 
+  const extrairCodigoSeiTitulo = titulo => {
+    const m = (titulo || "").match(/\((\d{7,10})\)/);
+    return m ? m[1] : "";
+  };
+
   const readFrame = () => {
     try {
       const od = outer.contentDocument || outer.contentWindow?.document;
@@ -271,14 +276,14 @@
   };
 
   const extrairObjetoResumo = (docs, fullCorpus) => {
-    const mMat = fullCorpus.match(/\b(HD\s+Externo\s*\d*\s*(?:TB|GB)?|Ve\u00edcul[^\n|]{0,30}|Veicul[^\n|]{0,30}|Caminh\u00e3[^\n|]{0,30}|Caminha[^\n|]{0,30})/i);
-    if (mMat) return clean(mMat[1]).slice(0, 40);
+    const mMat = fullCorpus.match(/\b(HD\s+Externo\s*\d*\s*(?:TB|GB)?|\u00e1gua\s+mineral[^\n|]{0,35}|agua\s+mineral[^\n|]{0,35}|Ve\u00edcul[^\n|]{0,30}|Veicul[^\n|]{0,30}|Caminh\u00e3[^\n|]{0,30}|Caminha[^\n|]{0,30})/i);
+    if (mMat) return clean(mMat[1]).slice(0, 45);
 
-    const mObj = fullCorpus.match(/(?:Objeto|Descri\u00e7\u00e3o\s+do\s+Material|Descricao\s+do\s+Material)[:\s-]+([^\n\r]{5,80})/i);
+    const mObj = fullCorpus.match(/(?:Objeto|Descri\u00e7\u00e3o\s+do\s+Material|Descricao\s+do\s+Material)[:\s-]+([^\n\r]{5,90})/i);
     if (mObj) {
       const limpo = clean(mObj[1]).replace(/\s*(?:Prazo|Valor|Vig\u00eancia|Vigencia|Quant\.?|da\s+Ordem|vinculada).*$/i, "").trim();
       if (limpo.length >= 4 && !/^(?:da\s+Ordem|de\s+Entrega|vinculada)/i.test(limpo)) {
-        return limpo.slice(0, 40);
+        return limpo.slice(0, 45);
       }
     }
     return "Objeto_SEI";
@@ -317,6 +322,13 @@
     return cnpjMatch ? `CNPJ ${cnpjMatch[0]}` : "N\u00e3o identificada";
   };
 
+  const extrairCnpj = fullCorpus => {
+    const cnpjs = [...fullCorpus.matchAll(/\b(\d{2}\.\d{3}\.\d{3}\/\d{4}-\d{2})\b/g)].map(m => m[1]);
+    const cnpjPmac = "04.034.484/0001-40";
+    const filtrados = cnpjs.filter(c => c !== cnpjPmac);
+    return filtrados[0] || cnpjs[0] || "[INFORMAR CNPJ]";
+  };
+
   const analisarPreConformidade = (docs, procNum) => {
     const findings = [];
     const okItems = [];
@@ -328,6 +340,7 @@
     const contratoMatch = fullCorpus.match(/Contrato(?:\s+Administrativo)?\s*n[o\u00ba\u00b0.]*\s*([\d./-]+)/i);
     const contrato = contratoMatch ? contratoMatch[1] : "N\u00e3o identificado";
     const contratada = extrairContratada(docs, fullCorpus);
+    const cnpjContratada = extrairCnpj(fullCorpus);
     const objetoResumo = extrairObjetoResumo(docs, fullCorpus);
     const prefixoArquivos = buildPrefixoPastaVirtual(contrato, objetoResumo);
 
@@ -350,11 +363,15 @@
     };
 
     const docsContrato = docs.filter(d => matchDoc(d, /\bcontrato\b|extrato de contrato|ades[a\u00e3]o/i, /^contrato\s+n[o\u00ba\u00b0.]/im));
+    const docsPubExtrato = docs.filter(d => matchDoc(d, /publica[c\u00e7][a\u00e3]o|extrato|di[a\u00e1]rio oficial|\bdoe\b/i, /di[a\u00e1]rio\s+oficial\s+do\s+estado/i));
+    const docsPortaria = docs.filter(d => matchDoc(d, /portaria|designa[c\u00e7][a\u00e3]o/i, /portaria\s+n[o\u00ba\u00b0.]/i));
     const docsEmpenho = docs.filter(d => matchDoc(d, /nota de empenho|\bempenho\b/i, /nota\s+de\s+empenho/i));
-    const docsNfe = docs.filter(d => matchDoc(d, /nota fiscal|\bnf-?e\b|\bdanfe\b/i, /danfe|documento\s+auxiliar\s+da\s+nota\s+fiscal/i));
+    const docsOrdem = docs.filter(d => matchDoc(d, /ordem de fornecimento|ordem de servi[c\u00e7]o|ordem de entrega/i, /ordem\s+de\s+(?:fornecimento|servi[c\u00e7]o|entrega)/i));
+    const docsNfe = docs.filter(d => matchDoc(d, /nota fiscal|\bnf-?e\b|\bdanfe\b|carta de corre[c\u00e7][a\u00e3]o/i, /danfe|documento\s+auxiliar\s+da\s+nota\s+fiscal|carta\s+de\s+corre[c\u00e7][a\u00e3]o/i));
+    const docsAtesto = docs.filter(d => matchDoc(d, /atesto/i, /atesto\s+(?:de\s+)?nota\s+fiscal/i));
     const docsTrp = docs.filter(d => matchDoc(d, /recebimento provis[o\u00f3]rio|\btrp\b/i, /termo\s+de\s+recebimento\s+provis[o\u00f3]rio/i));
     const docsTrd = docs.filter(d => matchDoc(d, /recebimento definitivo|\btrd\b/i, /termo\s+de\s+recebimento\s+definitivo/i));
-    const docsFisc = docs.filter(d => matchDoc(d, /relat[o\u00f3]rio de fiscaliza[c\u00e7][a\u00e3]o|fiscaliza[c\u00e7][a\u00e3]o|portaria/i, /relat[o\u00f3]rio\s+de\s+fiscaliza[c\u00e7][a\u00e3]o|portaria\s+n[o\u00ba\u00b0.]/i));
+    const docsFisc = docs.filter(d => matchDoc(d, /relat[o\u00f3]rio de fiscaliza[c\u00e7][a\u00e3]o|fiscaliza[c\u00e7][a\u00e3]o|parecer/i, /relat[o\u00f3]rio\s+de\s+fiscaliza[c\u00e7][a\u00e3]o/i));
     const docsCert = docs.filter(d => matchDoc(d, /certid[a\u00e3]o|fgts|trabalhista|fazenda|regularidade/i, /certid[a\u00e3]o\s+(negativa|positiva)/i));
 
     const docsSemLeitura = docs.filter(d =>
@@ -405,7 +422,7 @@
       { nome: "Nota Fiscal / DANFE", lista: docsNfe, critico: true },
       { nome: "Termo de Recebimento Provis\u00f3rio (TRP)", lista: docsTrp, critico: false },
       { nome: "Termo de Recebimento Definitivo (TRD)", lista: docsTrd, critico: true },
-      { nome: "Relat\u00f3rio / Portaria de Fiscaliza\u00e7\u00e3o", lista: docsFisc, critico: false },
+      { nome: "Relat\u00f3rio / Portaria de Fiscaliza\u00e7\u00e3o", lista: [...docsFisc, ...docsPortaria], critico: false },
       { nome: "Certid\u00f5es de Regularidade", lista: docsCert, critico: false }
     ];
 
@@ -566,15 +583,36 @@
       };
     });
 
+    const mapChecklist = lista => lista.map(d => {
+      const cod = extrairCodigoSeiTitulo(d.titulo);
+      return cod ? `${d.titulo} (SEI ${cod})` : `${d.titulo} (ID ${d.idDocumento})`;
+    }).join("; ");
+
+    const checklistCge = {
+      contrato: mapChecklist(docsContrato),
+      publicacao: mapChecklist(docsPubExtrato),
+      portaria: mapChecklist(docsPortaria),
+      empenho: mapChecklist(docsEmpenho),
+      ordem: mapChecklist(docsOrdem),
+      notaFiscal: mapChecklist(docsNfe),
+      atesto: mapChecklist(docsAtesto),
+      trp: mapChecklist(docsTrp),
+      trd: mapChecklist(docsTrd),
+      fiscalizacao: mapChecklist(docsFisc),
+      certidoes: mapChecklist(docsCert)
+    };
+
     return {
       processo: procNum,
       contrato,
       contratada,
+      cnpjContratada,
       objetoResumo,
       prefixoArquivos,
       valorRef,
       docsTotal: docs.length,
       docsSemTexto: docsSemLeitura.length,
+      checklistCge,
       okItems,
       findings,
       items,
@@ -582,6 +620,7 @@
         n: d.n,
         titulo: d.titulo,
         idDocumento: d.idDocumento || "-",
+        codigoSei: extrairCodigoSeiTitulo(d.titulo) || "-",
         tipo: d.tipo,
         status: d.status,
         chars: d.chars,
@@ -649,6 +688,8 @@
     button.primary { background: var(--accent); color: #06101d; border-color: var(--accent); }
     button.ai-btn { background: var(--ai-bg); color: #ddd6fe; border-color: rgba(167, 139, 250, 0.45); }
     button.ai-btn:hover { background: rgba(167, 139, 250, 0.25); border-color: var(--ai); }
+    button.ok-btn { background: var(--ok-bg); color: #bbf7d0; border-color: rgba(34, 197, 94, 0.45); }
+    button.ok-btn:hover { background: rgba(34, 197, 94, 0.22); border-color: var(--ok); }
     .ai-summary-card {
       background: linear-gradient(135deg, rgba(167, 139, 250, 0.12), rgba(56, 189, 248, 0.08));
       border: 1px solid rgba(167, 139, 250, 0.4);
@@ -695,7 +736,7 @@
     }
     .card h2 {
       font-size: 15px; font-weight: 700; margin-bottom: 14px;
-      display: flex; justify-content: space-between; align-items: center;
+      display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 8px;
     }
     .finding {
       border: 1px solid var(--border); background: var(--surface-2);
@@ -751,9 +792,16 @@
       border-left: 3px solid var(--warn);
     }
     .draft-box {
-      width: 100%; min-height: 220px; background: var(--bg); color: var(--text);
+      width: 100%; min-height: 210px; background: var(--bg); color: var(--text);
       border: 1px solid var(--border); border-radius: 10px; padding: 12px;
       font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 12px; margin-top: 10px;
+      line-height: 1.45;
+    }
+    .decl-box {
+      width: 100%; min-height: 460px; background: var(--bg); color: var(--text);
+      border: 1px solid rgba(34, 197, 94, 0.35); border-radius: 10px; padding: 14px;
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 12px; margin-top: 10px;
+      line-height: 1.5;
     }
     .modal-backdrop {
       position: fixed; inset: 0; background: rgba(4, 7, 13, 0.78);
@@ -803,6 +851,7 @@
       <div class="header-actions">
         <button class="ai-btn" onclick="abrirModalIA()">Importar Pente-Fino (IA)</button>
         <button onclick="copiarPromptIA()">Copiar Prompt de Auditoria</button>
+        <button class="ok-btn" onclick="copiarDeclaracao()">Copiar Declara\u00e7\u00e3o (IN CGE 03/2026)</button>
         <button class="primary" onclick="copiarMinuta()">Copiar Minuta de Dilig\u00eancia</button>
         <button onclick="window.print()">Imprimir / Salvar PDF</button>
       </div>
@@ -845,11 +894,23 @@
         </div>
 
         <div class="card">
-          <h2><span>Minuta Pr\u00e9via de Dilig\u00eancia / An\u00e1lise</span></h2>
+          <h2>
+            <span>Minuta Pr\u00e9via de Dilig\u00eancia / An\u00e1lise</span>
+            <button style="padding:5px 10px;font-size:11px;" onclick="copiarMinuta()">Copiar Minuta</button>
+          </h2>
           <p style="font-size:12px;color:var(--muted);">Inclui automaticamente os itens marcados como "Incluir na dilig\u00eancia".</p>
           <textarea id="draftText" class="draft-box"></textarea>
         </div>
       </div>
+    </div>
+
+    <div class="card">
+      <h2>
+        <span>Modelo Preenchido: Declara\u00e7\u00e3o de Conformidade (IN CGE n\u00ba 03/2026) - Pronto para Edita\u00e7\u00e3o no SEI</span>
+        <button class="ok-btn" style="padding:6px 12px;font-size:12px;" onclick="copiarDeclaracao()">Copiar Declara\u00e7\u00e3o Completa</button>
+      </h2>
+      <p style="font-size:12px;color:var(--muted);">Preenchido automaticamente com os dados extra\u00eddos do processo, c\u00f3digos SEI e achados ativos para voc\u00ea colar no editor do SEI e finalizar as corre\u00e7\u00f5es diretamente l\u00e1.</p>
+      <textarea id="declText" class="decl-box"></textarea>
     </div>
 
     <div class="card" id="itemsCard" style="display:none;">
@@ -960,6 +1021,7 @@
       localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
       renderKPIs();
       gerarMinuta();
+      gerarDeclaracaoConformidade();
     }
     function toggleCheck(id) {
       const s = getItemState(id);
@@ -1032,6 +1094,14 @@
       \`;
     }
 
+    function escHtmlHtml(s) {
+      return String(s ?? "")
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;")
+        .replace(/"/g, "&quot;");
+    }
+
     function renderFindings() {
       const q = document.getElementById("searchInput").value.trim().toLowerCase();
       const list = document.getElementById("findingsList");
@@ -1083,14 +1153,6 @@
       }).join("");
     }
 
-    function escHtmlHtml(s) {
-      return String(s ?? "")
-        .replace(/&/g, "&amp;")
-        .replace(/</g, "&lt;")
-        .replace(/>/g, "&gt;")
-        .replace(/"/g, "&quot;");
-    }
-
     function renderOkList() {
       const allOk = getMergedOkItems();
       document.getElementById("okList").innerHTML = allOk.map(o => \`
@@ -1130,7 +1192,7 @@
       document.getElementById("docsTable").innerHTML = \`
         <thead>
           <tr>
-            <th>#</th><th>Documento na \u00c1rvore</th><th>ID SEI</th>
+            <th>#</th><th>Documento na \u00c1rvore</th><th>C\u00f3d. SEI</th><th>ID Interno</th>
             <th>Tipo</th><th>Status</th><th>Chars</th><th>Arquivo Baixado</th>
           </tr>
         </thead>
@@ -1139,7 +1201,8 @@
             <tr>
               <td>\${d.n}</td>
               <td>\${escHtmlHtml(d.titulo)}</td>
-              <td><strong>\${escHtmlHtml(d.idDocumento)}</strong></td>
+              <td><strong>\${escHtmlHtml(d.codigoSei)}</strong></td>
+              <td>\${escHtmlHtml(d.idDocumento)}</td>
               <td>\${escHtmlHtml(d.tipo)}</td>
               <td class="\${d.alerta ? "cell-warn" : ""}">\${escHtmlHtml(d.status)}</td>
               <td>\${d.chars.toLocaleString("pt-BR")}</td>
@@ -1165,11 +1228,103 @@
       ].join("\\n");
     }
 
+    function gerarDeclaracaoConformidade() {
+      const ck = BASE_AUDIT_DATA.checklistCge || {};
+      const selecionados = getMergedFindings().filter(f => getItemState(f.id).diligencia);
+
+      const linhaChecklist = (rotulo, valorExtraido, obsPendencia = "") => {
+        const temDoc = Boolean(valorExtraido && valorExtraido.trim());
+        const statusMark = temDoc ? "[ X ] Sim   [   ] N\u00e3o" : "[   ] Sim   [ X ] N\u00e3o (Conferir)";
+        const obsBase = temDoc ? valorExtraido : "N\u00e3o localizado automaticamente (verificar no SEI/anexos)";
+        const obsFinal = obsPendencia ? \`\${obsBase} | ATEN\u00c7\u00c3O: \${obsPendencia}\` : obsBase;
+        return \`- \${rotulo}: \${statusMark} | Obs.: \${obsFinal}\`;
+      };
+
+      const acharObsPorTermo = rx => {
+        const m = selecionados.find(f => rx.test(f.titulo + " " + f.desc + " " + f.label));
+        return m ? m.titulo : "";
+      };
+
+      const blocoApontamentos = selecionados.length
+        ? [
+            "3. PONTOS DE ATEN\u00c7\u00c3O / RESSALVAS IDENTIFICADAS NA PR\u00c9-AN\u00c1LISE (EDITAR/EXCLUIR AP\u00d3S CONFER\u00caNCIA NO SEI)",
+            "",
+            ...selecionados.map((f, i) => \`3.\${i + 1}. [\${f.id}] \${f.titulo}: \${f.diligencia}\`),
+            ""
+          ]
+        : [
+            "3. AN\u00c1LISE DA INSTRU\u00c7\u00c3O PROCESSUAL E EXECU\u00c7\u00c3O",
+            "",
+            "Os autos encontram-se regularmente instru\u00eddos com os documentos exigidos pela Instru\u00e7\u00e3o Normativa CGE n\u00ba 03/2026 e pela Lei Federal n\u00ba 14.133/2021, havendo compatibilidade entre o objeto contratado, o empenho, a nota fiscal atestada e os termos de recebimento.",
+            ""
+          ];
+
+      const textoDeclaracao = [
+        "ESTADO DO ACRE",
+        "POL\u00cdCIA MILITAR",
+        "Rua Pl\u00e1cido de Castro, n\u00ba 70, - Bairro Centro, Rio Branco/AC, CEP 69900-080",
+        "",
+        "DECLARA\u00c7\u00c3O DE CONFORMIDADE N\u00ba [XXX]/2026/PMAC - CI",
+        "",
+        \`Processo SEI n\u00ba: \${BASE_AUDIT_DATA.processo}\`,
+        \`Contrato: \${BASE_AUDIT_DATA.contrato}\`,
+        \`Empresa Contratada: \${BASE_AUDIT_DATA.contratada}, CNPJ N\u00ba \${BASE_AUDIT_DATA.cnpjContratada || "[INFORMAR CNPJ]"}\`,
+        \`Objeto / Per\u00edodo: \${BASE_AUDIT_DATA.objetoResumo} [COMPLEMENTAR PER\u00cdODO / PARCELA]\`,
+        \`Valor de Refer\u00eancia: \${BASE_AUDIT_DATA.valorRef}\`,
+        "",
+        \`Trata-se de pedido de an\u00e1lise acerca da execu\u00e7\u00e3o da despesa decorrente do Contrato n\u00ba \${BASE_AUDIT_DATA.contrato}, cujo objeto \u00e9 \${BASE_AUDIT_DATA.objetoResumo}, destinado ao atendimento das demandas da Pol\u00edcia Militar do Estado do Acre (PMAC).\`,
+        "",
+        "Visando facilitar a confer\u00eancia e a visualiza\u00e7\u00e3o, a presente an\u00e1lise documental baseia-se no checklist estruturado abaixo. O modelo cumpre as diretrizes do Anexo \u00danico da Instru\u00e7\u00e3o Normativa n\u00ba 03/2026 da Controladoria-Geral do Estado do Acre, que disp\u00f5e sobre a formaliza\u00e7\u00e3o do Processo Administrativo de Despesa P\u00fablica (PADP).",
+        "",
+        "1. CHECKLIST DE VERIFICA\u00c7\u00c3O DOCUMENTAL (IN CGE 03/2026)",
+        "",
+        linhaChecklist("Contrato e Termos Aditivos Vigentes", ck.contrato, acharObsPorTermo(/contrato|substitui|marca/i)),
+        linhaChecklist("Publica\u00e7\u00e3o do Extrato do Contrato", ck.publicacao),
+        linhaChecklist("Portaria de Nomea\u00e7\u00e3o do Gestor e Fiscal do Contrato", ck.portaria),
+        linhaChecklist("Nota de Empenho", ck.empenho),
+        linhaChecklist("Ordem de Servi\u00e7o / Entrega", ck.ordem),
+        linhaChecklist("Nota Fiscal da Empresa", ck.notaFiscal, acharObsPorTermo(/nota fiscal|carta de corre/i)),
+        linhaChecklist("Atesto de Nota Fiscal", ck.atesto, acharObsPorTermo(/atesto/i)),
+        linhaChecklist("Termo de Recebimento Provis\u00f3rio (TRP)", ck.trp, acharObsPorTermo(/provis[o\u00f3]rio|trp/i)),
+        linhaChecklist("Termo de Recebimento Definitivo (TRD)", ck.trd, acharObsPorTermo(/definitivo|trd|prospecto/i)),
+        linhaChecklist("Relat\u00f3rio / Parecer de Fiscaliza\u00e7\u00e3o", ck.fiscalizacao, acharObsPorTermo(/parecer|dtic|fiscaliza/i)),
+        linhaChecklist("Certid\u00f5es de Regularidade Fiscal, Trabalhista e FGTS", ck.certidoes, acharObsPorTermo(/certid|simples|sefaz|ocr/i)),
+        "",
+        "2. DEMONSTRATIVO FINANCEIRO E OR\u00c7AMENT\u00c1RIO",
+        "",
+        \`- Nota(s) de Empenho: \${ck.empenho || "[INFORMAR NE]"}\`,
+        \`- Nota(s) Fiscal(is): \${ck.notaFiscal || "[INFORMAR NF]"} | Valor: \${BASE_AUDIT_DATA.valorRef}\`,
+        "- Reten\u00e7\u00f5es Tribut\u00e1rias (IRRF / INSS / ISS / Simples Nacional): [CONFERIR NA NF E CERTID\u00d5ES]",
+        "",
+        ...blocoApontamentos,
+        "4. CONCLUS\u00c3O",
+        "",
+        selecionados.length
+          ? "Diante do exposto, ap\u00f3s o saneamento/confer\u00eancia dos pontos acima indicados (ou mediante ressalvas registradas), atesta-se a conformidade documental da despesa para fins de liquida\u00e7\u00e3o e pagamento, nos termos da Instru\u00e7\u00e3o Normativa CGE n\u00ba 03/2026 e da Portaria PMAC n\u00ba 01/2026."
+          : "Diante do exposto, verifica-se que o presente processo administrativo encontra-se devidamente instru\u00eddo, raz\u00e3o pela qual esta Unidade Setorial de Controle Interno DECLARA A CONFORMIDADE documental da despesa para fins de liquida\u00e7\u00e3o e pagamento, nos termos da Instru\u00e7\u00e3o Normativa CGE n\u00ba 03/2026 e da Portaria PMAC n\u00ba 01/2026.",
+        "",
+        "Rio Branco - AC, [DATA].",
+        "",
+        "_________________________________________",
+        "ESNAIDER FERREIRA BARBOSA",
+        "Analista de Controle Interno - USCI/PMAC"
+      ].join("\\n");
+
+      document.getElementById("declText").value = textoDeclaracao;
+    }
+
     function copiarMinuta() {
       const ta = document.getElementById("draftText");
       ta.select();
       navigator.clipboard.writeText(ta.value);
-      showToast("Minuta copiada para a \u00e1rea de transfer\u00eancia!");
+      showToast("Minuta de dilig\u00eancia copiada!");
+    }
+
+    function copiarDeclaracao() {
+      const ta = document.getElementById("declText");
+      ta.select();
+      navigator.clipboard.writeText(ta.value);
+      showToast("Declara\u00e7\u00e3o de Conformidade (IN CGE 03/2026) copiada!");
     }
 
     function copiarPromptIA() {
@@ -1219,7 +1374,7 @@
         renderAll();
         showToast(\`Pente-fino integrado (\${aiData.achadosIA.length} achados da IA)!\`);
       } catch (err) {
-        alert("N\u00e3o foi poss\u00edvel ler o JSON. Verifique se o bloco est\u00e1 completo e v\\u00e1lido.\\nDetalhe: " + err.message);
+        alert("N\u00e3o foi poss\u00edvel ler o JSON. Verifique se o bloco est\u00e1 completo e v\u00e1lido.\\nDetalhe: " + err.message);
       }
     }
 
@@ -1238,6 +1393,7 @@
       renderItemsTable();
       renderDocsTable();
       gerarMinuta();
+      gerarDeclaracaoConformidade();
     }
 
     renderAll();
@@ -1332,7 +1488,7 @@
         } else {
           doc.tipo = mime;
           doc.status = "Formato nao textual";
-          doc.integridade = "Arquivo original necessario para inspecao";
+          doc.integridade = "Arquivo original necessario para inspecao visual";
         }
 
         const precisaLerAnexo = mime.startsWith("image/") ||
@@ -1397,6 +1553,7 @@
     n: d.n,
     titulo: d.titulo,
     idDocumento: d.idDocumento || "-",
+    codigoSei: extrairCodigoSeiTitulo(d.titulo) || "-",
     tipo: d.tipo,
     status: d.status,
     chars: d.chars,
@@ -1418,6 +1575,7 @@
       n: d.n,
       titulo: d.titulo,
       idDocumento: d.idDocumento,
+      codigoSei: extrairCodigoSeiTitulo(d.titulo),
       idAnexo: d.idAnexo,
       tipo: d.tipo,
       status: d.status,
@@ -1455,7 +1613,7 @@
       ...results.map(d => [
         "\n" + "=".repeat(90),
         `DOCUMENTO ${d.n}: ${d.titulo}`,
-        `ID documento: ${d.idDocumento || "-"} | ID anexo: ${d.idAnexo || "-"}`,
+        `ID documento: ${d.idDocumento || "-"} | Codigo SEI: ${extrairCodigoSeiTitulo(d.titulo) || "-"} | ID anexo: ${d.idAnexo || "-"}`,
         `Tipo: ${d.tipo} | Status: ${d.status} | Integridade: ${d.integridade}`,
         `Caracteres: ${d.chars} | Arquivo baixado: ${d.arquivoBaixado ? d.nomeArquivo : "nao"}`,
         d.paginas ? `Paginas: ${d.paginas} | Sem texto: ${d.paginasSemTexto.join(", ") || "nenhuma"}` : "",
@@ -1481,6 +1639,7 @@
   console.table(results.map(d => ({
     n: d.n,
     documento: d.titulo,
+    codigoSei: extrairCodigoSeiTitulo(d.titulo),
     id: d.idDocumento,
     tipo: d.tipo,
     status: d.status,
