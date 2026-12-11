@@ -1,7 +1,7 @@
-// SEI EXTRACTOR & PRÉ-CONFORMIDADE v5.2 — SEI-AC
-// Cole o bloco inteiro no Console da página do processo SEI.
-// Requer sessão autenticada no SEI. Não envia dados a servidor externo.
-// Bibliotecas públicas: PDF.js 3.11.174 e JSZip 3.10.1 (carregadas sob demanda).
+// SEI EXTRACTOR & PRE-CONFORMIDADE v5.2 - SEI-AC
+// Cole o bloco inteiro no Console da pagina do processo SEI.
+// Requer sessao autenticada no SEI. Nao envia dados a servidor externo.
+// Bibliotecas publicas: PDF.js 3.11.174 e JSZip 3.10.1 (carregadas sob demanda).
 
 (async () => {
   "use strict";
@@ -11,7 +11,6 @@
     timeoutDocumento: 6500,
     intervaloLeitura: 250,
     estabilidade: 2,
-    // "somente_sem_texto" (recomendado) | "tudo" | "nenhum"
     modoDownloadBinarios: "somente_sem_texto",
     exportarTxt: true,
     exportarJson: true,
@@ -55,7 +54,7 @@
   const treeDoc = rootTree?.contentDocument;
 
   if (!treeDoc || !outer) {
-    console.error("Não encontrei #ifrArvore ou #ifrConteudoVisualizacao. Abra a tela do processo e execute novamente.");
+    console.error("Nao encontrei #ifrArvore ou #ifrConteudoVisualizacao. Abra a tela do processo e execute novamente.");
     return;
   }
 
@@ -218,7 +217,7 @@
 
     const xml = await xmlFile.async("text");
     const xmlDoc = new DOMParser().parseFromString(xml, "application/xml");
-    if (xmlDoc.querySelector("parsererror")) throw new Error("XML DOCX inválido");
+    if (xmlDoc.querySelector("parsererror")) throw new Error("XML DOCX invalido");
 
     const paragraphs = [...xmlDoc.getElementsByTagName("w:p")].map(p =>
       [...p.getElementsByTagName("w:t")].map(t => t.textContent || "").join("")
@@ -261,10 +260,10 @@
       const content = await page.getTextContent();
       const text = clean(content.items.map(i => i.str || "").join(" "));
       if (text) {
-        pages.push(`--- Página ${p} ---\n${text}`);
+        pages.push(`--- Pagina ${p} ---\n${text}`);
       } else {
         empty.push(p);
-        pages.push(`--- Página ${p} ---\n[Sem texto extraível; possível página digitalizada/imagem]`);
+        pages.push(`--- Pagina ${p} ---\n[Sem texto extraivel; possivel pagina digitalizada/imagem]`);
       }
     }
 
@@ -282,9 +281,9 @@
 
     const fullCorpus = docs.map(d => `[DOC ${d.n} | ${d.titulo} | ID ${d.idDocumento}]\n${d.texto}`).join("\n\n");
 
-    const contratoMatch = fullCorpus.match(/Contrato(?:\s+Administrativo)?\s*n[º°o.]*\s*([\d./-]+)/i);
+    const contratoMatch = fullCorpus.match(/Contrato(?:\s+Administrativo)?\s*n[o\u00ba\u00b0.]*\s*([\d./-]+)/i);
     const cnpjMatch = fullCorpus.match(/\b\d{2}\.\d{3}\.\d{3}\/\d{4}-\d{2}\b/);
-    const contratadaMatch = fullCorpus.match(/(?:Contratada|Empresa|Favorecido|Raz[ãa]o Social)[:\s-]+([A-ZÀ-Ú0-9 .,&-]{5,70}(?:Ltda\.?|S\.?A\.?|ME|EPP|EIRELI))/i);
+    const contratadaMatch = fullCorpus.match(/(?:Contratada|Empresa|Favorecido|Raz[a\u00e3]o\s+Social)[:\s-]+([A-Z0-9 .,&-]{5,70}(?:Ltda\.?|S\.?A\.?|ME|EPP|EIRELI))/i);
 
     const parseMoeda = s => parseFloat(s.replace(/\./g, "").replace(",", "."));
     const candidatosContrato = [...fullCorpus.matchAll(/(?:valor\s+(?:total|global|do\s+contrato|contratual)|total\s+(?:geral|da\s+nota|das\s+notas))[^\nR$]{0,50}R\$\s*([\d.]+,\d{2})/gi)]
@@ -297,50 +296,50 @@
 
     const valorRef = candidatosContrato.length
       ? candidatosContrato.sort((a, b) => b.val - a.val)[0].raw
-      : (todosValores.sort((a, b) => b.val - a.val)[0]?.raw || "Não identificado");
+      : (todosValores.sort((a, b) => b.val - a.val)[0]?.raw || "Nao identificado");
 
     const matchDoc = (d, rxTitulo, rxCabecalho) => {
       const cab = (d.texto || "").slice(0, 450);
       return rxTitulo.test(d.titulo || "") || (rxCabecalho ? rxCabecalho.test(cab) : false);
     };
 
-    const docsContrato = docs.filter(d => matchDoc(d, /\bcontrato\b|extrato de contrato|ades[ãa]o/i, /^contrato\s+n[º°o.]/im));
+    const docsContrato = docs.filter(d => matchDoc(d, /\bcontrato\b|extrato de contrato|ades[a\u00e3]o/i, /^contrato\s+n[o\u00ba\u00b0.]/im));
     const docsEmpenho = docs.filter(d => matchDoc(d, /nota de empenho|\bempenho\b/i, /nota\s+de\s+empenho/i));
     const docsNfe = docs.filter(d => matchDoc(d, /nota fiscal|\bnf-?e\b|\bdanfe\b/i, /danfe|documento\s+auxiliar\s+da\s+nota\s+fiscal/i));
-    const docsTrp = docs.filter(d => matchDoc(d, /recebimento provis[óo]rio|\btrp\b/i, /termo\s+de\s+recebimento\s+provis[óo]rio/i));
+    const docsTrp = docs.filter(d => matchDoc(d, /recebimento provis[o\u00f3]rio|\btrp\b/i, /termo\s+de\s+recebimento\s+provis[o\u00f3]rio/i));
     const docsTrd = docs.filter(d => matchDoc(d, /recebimento definitivo|\btrd\b/i, /termo\s+de\s+recebimento\s+definitivo/i));
-    const docsFisc = docs.filter(d => matchDoc(d, /relat[óo]rio de fiscaliza[çc][ãa]o|fiscaliza[çc][ãa]o|portaria/i, /relat[óo]rio\s+de\s+fiscaliza[çc][ãa]o|portaria\s+n[º°o.]/i));
-    const docsCert = docs.filter(d => matchDoc(d, /certid[ãa]o|fgts|trabalhista|fazenda|regularidade/i, /certid[ãa]o\s+(negativa|positiva)/i));
+    const docsFisc = docs.filter(d => matchDoc(d, /relat[o\u00f3]rio de fiscaliza[c\u00e7][a\u00e3]o|fiscaliza[c\u00e7][a\u00e3]o|portaria/i, /relat[o\u00f3]rio\s+de\s+fiscaliza[c\u00e7][a\u00e3]o|portaria\s+n[o\u00ba\u00b0.]/i));
+    const docsCert = docs.filter(d => matchDoc(d, /certid[a\u00e3]o|fgts|trabalhista|fazenda|regularidade/i, /certid[a\u00e3]o\s+(negativa|positiva)/i));
 
     const docsSemLeitura = docs.filter(d => !d.texto || d.texto.trim().length < 25 || d.status === "ERRO" || (d.paginasSemTexto?.length > 0));
     if (docsSemLeitura.length) {
       findings.push({
         id: nextId(),
         sev: "CRIT",
-        label: "Crítico • Integridade da Leitura",
-        titulo: `${docsSemLeitura.length} documento(s) sem texto extraível, com imagem/OCR pendente ou falha`,
-        desc: "Estes documentos não puderam ser lidos integralmente pelo extrator automático e exigem conferência visual direta no SEI.",
+        label: "Critico • Integridade da Leitura",
+        titulo: `${docsSemLeitura.length} documento(s) sem texto extraivel, com imagem/OCR pendente ou falha`,
+        desc: "Estes documentos nao puderam ser lidos integralmente pelo extrator automatico e exigem conferencia visual direta no SEI.",
         docs: "Conferir no SEI os documentos listados abaixo:",
         docsLista: docsSemLeitura.map(d =>
-          `Doc. ${d.n} — ${d.titulo} | ID SEI: ${d.idDocumento || "sem ID"} | Status: ${d.status}`
+          `Doc. ${d.n} - ${d.titulo} | ID SEI: ${d.idDocumento || "sem ID"} | Status: ${d.status}`
         ),
-        diligencia: `Realizar conferência visual direta nos autos dos documentos sem texto extraído/OCR (${docsSemLeitura.map(d => `${d.titulo} - ID ${d.idDocumento}`).join(", ")}).`
+        diligencia: `Realizar conferencia visual direta nos autos dos documentos sem texto extraido/OCR (${docsSemLeitura.map(d => `${d.titulo} - ID ${d.idDocumento}`).join(", ")}).`
       });
     } else {
       okItems.push({
-        titulo: "100% dos documentos extraídos com texto legível",
-        detalhe: `Todos os ${docs.length} documentos da árvore tiveram texto extraído sem páginas em branco ou anexos ilegíveis.`
+        titulo: "100% dos documentos extraidos com texto legivel",
+        detalhe: `Todos os ${docs.length} documentos da arvore tiveram texto extraido sem paginas em branco ou anexos ilegíveis.`
       });
     }
 
     const pecasEssenciais = [
-      { nome: "Contrato / Extrato / Adesão", lista: docsContrato, critico: true },
+      { nome: "Contrato / Extrato / Adesao", lista: docsContrato, critico: true },
       { nome: "Nota de Empenho", lista: docsEmpenho, critico: true },
       { nome: "Nota Fiscal / DANFE", lista: docsNfe, critico: true },
-      { nome: "Termo de Recebimento Provisório (TRP)", lista: docsTrp, critico: false },
+      { nome: "Termo de Recebimento Provisorio (TRP)", lista: docsTrp, critico: false },
       { nome: "Termo de Recebimento Definitivo (TRD)", lista: docsTrd, critico: true },
-      { nome: "Relatório / Portaria de Fiscalização", lista: docsFisc, critico: false },
-      { nome: "Certidões de Regularidade", lista: docsCert, critico: false }
+      { nome: "Relatorio / Portaria de Fiscalizacao", lista: docsFisc, critico: false },
+      { nome: "Certidoes de Regularidade", lista: docsCert, critico: false }
     ];
 
     const faltantes = pecasEssenciais.filter(p => p.lista.length === 0);
@@ -348,7 +347,7 @@
 
     if (presentes.length) {
       okItems.push({
-        titulo: `Peças-chave identificadas (${presentes.length}/${pecasEssenciais.length})`,
+        titulo: `Pecas-chave identificadas (${presentes.length}/${pecasEssenciais.length})`,
         detalhe: presentes.map(p => `${p.nome}: ${p.lista.map(d => `Doc. ${d.n}`).join(", ")}`).join(" • ")
       });
     }
@@ -357,18 +356,18 @@
       findings.push({
         id: nextId(),
         sev: faltantes.some(f => f.critico) ? "CRIT" : "WARN",
-        label: "Instrução • Peças Faltantes",
-        titulo: `Peça(s) não localizada(s) por título/cabeçalho: ${faltantes.map(f => f.nome).join(", ")}`,
+        label: "Instrucao • Pecas Faltantes",
+        titulo: `Peca(s) nao localizada(s) por titulo/cabecalho: ${faltantes.map(f => f.nome).join(", ")}`,
         desc: "Verifique se esses documentos constam dentro de anexos PDF sem OCR, com nomenclatura diferente ou em processo vinculado.",
-        docs: "Conferir na árvore do processo SEI e nos documentos sem texto/OCR.",
+        docs: "Conferir na arvore do processo SEI e nos documentos sem texto/OCR.",
         docsLista: [],
-        diligencia: `Verificar a juntada ou vinculação aos autos de: ${faltantes.map(f => f.nome).join("; ")}.`
+        diligencia: `Verificar a juntada ou vinculacao aos autos de: ${faltantes.map(f => f.nome).join("; ")}.`
       });
     }
 
-    const rxRessalva = /(sem funcionamento|defeito|avaria|inoperante|pendente de reparo|pend[êe]ncia|ressalva|diverg[êe]ncia|n[ãa]o funciona)/i;
+    const rxRessalva = /(sem funcionamento|defeito|avaria|inoperante|pendente de reparo|pend[e\u00ea]ncia|ressalva|diverg[e\u00ea]ncia|n[a\u00e3]o funciona)/i;
     const trpComRessalva = docsTrp.filter(d => rxRessalva.test(d.texto));
-    const trdSemRessalva = docsTrd.filter(d => /sem ocorr[êe]ncias|satisfat[óo]ri|sem ressalva|recebimento definitivo/i.test(d.texto) && !rxRessalva.test(d.texto));
+    const trdSemRessalva = docsTrd.filter(d => /sem ocorr[e\u00ea]ncias|satisfat[o\u00f3]ri|sem ressalva|recebimento definitivo/i.test(d.texto) && !rxRessalva.test(d.texto));
 
     if (trpComRessalva.length && trdSemRessalva.length) {
       const trechos = trpComRessalva.map(d => {
@@ -379,14 +378,14 @@
       findings.push({
         id: nextId(),
         sev: "CRIT",
-        label: "Crítico • Recebimento",
-        titulo: "Ocorrência/ressalva no Recebimento Provisório sem comprovação de reparo no Definitivo",
-        desc: `O TRP registrou ressalva (${trechos}), enquanto o TRD/Fiscalização atestou recebimento definitivo sem juntar comprovação do saneamento.`,
+        label: "Critico • Recebimento",
+        titulo: "Ocorrencia/ressalva no Recebimento Provisorio sem comprovacao de reparo no Definitivo",
+        desc: `O TRP registrou ressalva (${trechos}), enquanto o TRD/Fiscalizacao atestou recebimento definitivo sem juntar comprovacao do saneamento.`,
         docs: "Abrir no SEI:",
         docsLista: [...trpComRessalva, ...trdSemRessalva].map(d =>
-          `Doc. ${d.n} — ${d.titulo} | ID SEI: ${d.idDocumento || "sem ID"}`
+          `Doc. ${d.n} - ${d.titulo} | ID SEI: ${d.idDocumento || "sem ID"}`
         ),
-        diligencia: "Comprovar documentalmente o reparo/saneamento das ocorrências apontadas no Recebimento Provisório antes do atesto definitivo e pagamento."
+        diligencia: "Comprovar documentalmente o reparo/saneamento das ocorrencias apontadas no Recebimento Provisorio antes do atesto definitivo e pagamento."
       });
     }
 
@@ -399,14 +398,14 @@
       findings.push({
         id: nextId(),
         sev: "WARN",
-        label: "Divergência • Chassi",
-        titulo: `Chassi(s) fora do padrão de 17 caracteres (${chassisInvalidos.map(c => `${c} [${c.length}c]`).join(", ")})`,
-        desc: "Foram detectados códigos de chassi com quantidade de caracteres diferente de 17 no texto extraído.",
+        label: "Divergencia • Chassi",
+        titulo: `Chassi(s) fora do padrao de 17 caracteres (${chassisInvalidos.map(c => `${c} [${c.length}c]`).join(", ")})`,
+        desc: "Foram detectados codigos de chassi com quantidade de caracteres diferente de 17 no texto extraido.",
         docs: "Abrir no SEI:",
         docsLista: docsChassi.length
-          ? docsChassi.map(d => `Doc. ${d.n} — ${d.titulo} | ID SEI: ${d.idDocumento || "sem ID"}`)
+          ? docsChassi.map(d => `Doc. ${d.n} - ${d.titulo} | ID SEI: ${d.idDocumento || "sem ID"}`)
           : ["TRD, NF-e e CRLVs"],
-        diligencia: `Conferir e retificar as numerações de chassi com tamanho irregular (${chassisInvalidos.map(c => `${c} [${c.length} caracteres]`).join(", ")}) frente às NF-e e CRLVs.`
+        diligencia: `Conferir e retificar as numeracoes de chassi com tamanho irregular (${chassisInvalidos.map(c => `${c} [${c.length} caracteres]`).join(", ")}) frente as NF-e e CRLVs.`
       });
     }
 
@@ -416,12 +415,12 @@
       findings.push({
         id: nextId(),
         sev: "WARN",
-        label: "Divergência • Ano-Modelo",
-        titulo: `Combinações distintas de Ano Fab/Mod nos autos: ${anosEncontrados.join(" vs. ")}`,
-        desc: "Há divergência de ano de fabricação/modelo entre os documentos extraídos.",
+        label: "Divergencia • Ano-Modelo",
+        titulo: `Combinacoes distintas de Ano Fab/Mod nos autos: ${anosEncontrados.join(" vs. ")}`,
+        desc: "Ha divergencia de ano de fabricacao/modelo entre os documentos extraidos.",
         docs: "Abrir no SEI:",
-        docsLista: docsAnos.map(d => `Doc. ${d.n} — ${d.titulo} | ID SEI: ${d.idDocumento || "sem ID"}`),
-        diligencia: `Esclarecer e uniformizar o ano de fabricação/modelo (${anosEncontrados.join(" vs. ")}) entre os documentos do processo.`
+        docsLista: docsAnos.map(d => `Doc. ${d.n} - ${d.titulo} | ID SEI: ${d.idDocumento || "sem ID"}`),
+        diligencia: `Esclarecer e uniformizar o ano de fabricacao/modelo (${anosEncontrados.join(" vs. ")}) entre os documentos do processo.`
       });
     }
 
@@ -432,19 +431,19 @@
         id: nextId(),
         sev: "WARN",
         label: "Erro Material • Datas",
-        titulo: `Data(s) com ano truncado/anômalo: ${datasAnomalas.join(", ")}`,
-        desc: "Foi encontrada data com ano incompleto no texto extraído.",
+        titulo: `Data(s) com ano truncado/anomalo: ${datasAnomalas.join(", ")}`,
+        desc: "Foi encontrada data com ano incompleto no texto extraido.",
         docs: "Abrir no SEI:",
-        docsLista: docsData.map(d => `Doc. ${d.n} — ${d.titulo} | ID SEI: ${d.idDocumento || "sem ID"}`),
+        docsLista: docsData.map(d => `Doc. ${d.n} - ${d.titulo} | ID SEI: ${d.idDocumento || "sem ID"}`),
         diligencia: `Saneamento de erro material na grafia de data(s) (${datasAnomalas.join(", ")}) nos documentos indicados.`
       });
     }
 
-    const retencoes = [...fullCorpus.matchAll(/(?:IRPJ|IRRF|INSS|ISS|Reten[çc][ãa]o|Desconto)[^\n]{0,60}R\$\s*([\d.]+,\d{2})/gi)];
+    const retencoes = [...fullCorpus.matchAll(/(?:IRPJ|IRRF|INSS|ISS|Reten[c\u00e7][a\u00e3]o|Desconto)[^\n]{0,60}R\$\s*([\d.]+,\d{2})/gi)];
     if (retencoes.length && docsNfe.length) {
       okItems.push({
-        titulo: "Retenção tributária identificada nas NF-e / documentos",
-        detalhe: `${retencoes.length} referência(s) de retenção/desconto localizada(s); conferir retenções na liquidação.`
+        titulo: "Retencao tributaria identificada nas NF-e / documentos",
+        detalhe: `${retencoes.length} referencia(s) de retencao/desconto localizada(s); conferir retencoes na liquidacao.`
       });
     }
 
@@ -459,7 +458,7 @@
       const anosPlaca = [...new Set([...contextoPlaca.matchAll(/\b(20\d{2}\s*\/\s*20\d{2})\b/g)].map(m => m[1].replace(/\s+/g, "")))];
 
       const chassisFormatados = chassisPlaca.length
-        ? chassisPlaca.map(c => c.length === 17 ? `${c} (17c OK)` : `${c} (${c.length}c INVÁLIDO)`).join(" | ")
+        ? chassisPlaca.map(c => c.length === 17 ? `${c} (17c OK)` : `${c} (${c.length}c INVALIDO)`).join(" | ")
         : "Conferir no SEI";
 
       const temChassiInvalido = chassisPlaca.some(c => c.length !== 17);
@@ -470,8 +469,8 @@
 
       const motivos = [];
       if (temChassiInvalido) {
-        const inv = chassisPlaca.filter(c => c.length !== 17).map(c => `${c} tem ${c.length} dígitos (esperado 17)`).join("; ");
-        motivos.push(`Chassi inválido: ${inv}`);
+        const inv = chassisPlaca.filter(c => c.length !== 17).map(c => `${c} tem ${c.length} digitos (esperado 17)`).join("; ");
+        motivos.push(`Chassi invalido: ${inv}`);
       }
       if (temMultiChassi) {
         motivos.push("Mais de um chassi associado ao mesmo contexto");
@@ -480,7 +479,7 @@
         motivos.push(`Ano-modelo divergente (${anosPlaca.join(" vs. ")})`);
       }
       if (temRessalvaPlaca) {
-        motivos.push("Ressalva/ocorrência textual próxima à placa");
+        motivos.push("Ressalva/ocorrencia textual proxima a placa");
       }
 
       return {
@@ -491,14 +490,14 @@
         anos: anosPlaca.join(" vs. ") || "Conferir",
         diffAno,
         docsRef: docsPlaca.map(d => `Doc.${d.n}`).join(", ") || "-",
-        obs: motivos.length ? motivos.join(" • ") : "OK na extração textual"
+        obs: motivos.length ? motivos.join(" • ") : "OK na extracao textual"
       };
     });
 
     return {
       processo: procNum,
-      contrato: contratoMatch ? contratoMatch[1] : "Não identificado",
-      contratada: contratadaMatch ? clean(contratadaMatch[1]) : (cnpjMatch ? `CNPJ ${cnpjMatch[0]}` : "Não identificada"),
+      contrato: contratoMatch ? contratoMatch[1] : "Nao identificado",
+      contratada: contratadaMatch ? clean(contratadaMatch[1]) : (cnpjMatch ? `CNPJ ${cnpjMatch[0]}` : "Nao identificada"),
       valorRef,
       docsTotal: docs.length,
       docsSemTexto: docsSemLeitura.length,
@@ -512,7 +511,7 @@
         tipo: d.tipo,
         status: d.status,
         chars: d.chars,
-        baixado: d.arquivoBaixado ? d.nomeArquivo : "não",
+        baixado: d.arquivoBaixado ? d.nomeArquivo : "nao",
         alerta: !d.texto || d.texto.length < 25 || d.status === "ERRO" || (d.paginasSemTexto?.length > 0)
       }))
     };
@@ -523,7 +522,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Pré-Conformidade SEI — ${escHtml(auditData.processo)}</title>
+  <title>Pre-Conformidade SEI - ${escHtml(auditData.processo)}</title>
   <style>
     :root {
       --bg: #0b0f17;
@@ -679,18 +678,18 @@
   <div class="container">
     <header>
       <div>
-        <div class="eyebrow">Painel de Pré-Conformidade • SEI Extractor v5.2</div>
-        <h1>Processo SEI nº ${escHtml(auditData.processo)}</h1>
+        <div class="eyebrow">Painel de Pre-Conformidade • SEI Extractor v5.2</div>
+        <h1>Processo SEI n\u00ba ${escHtml(auditData.processo)}</h1>
         <div class="meta">
           <span><strong>Contrato:</strong> ${escHtml(auditData.contrato)}</span>
           <span><strong>Contratada:</strong> ${escHtml(auditData.contratada)}</span>
-          <span><strong>Valor Referência:</strong> ${escHtml(auditData.valorRef)}</span>
+          <span><strong>Valor Referencia:</strong> ${escHtml(auditData.valorRef)}</span>
           <span><strong>Gerado em:</strong> ${new Date().toLocaleString("pt-BR")}</span>
         </div>
       </div>
       <div class="header-actions">
         <button onclick="gerarMinuta()">Atualizar Minuta</button>
-        <button class="primary" onclick="copiarMinuta()">Copiar Minuta de Diligência</button>
+        <button class="primary" onclick="copiarMinuta()">Copiar Minuta de Diligencia</button>
         <button onclick="window.print()">Imprimir / Salvar PDF</button>
       </div>
     </header>
@@ -700,9 +699,9 @@
     <div class="toolbar">
       <div class="filters">
         <button class="chip active" onclick="setFilter('ALL', this)">Todos os Achados</button>
-        <button class="chip" onclick="setFilter('CRIT', this)">Críticos / Sem Leitura</button>
-        <button class="chip" onclick="setFilter('WARN', this)">Divergências / Atenção</button>
-        <button class="chip" onclick="setFilter('PEND', this)">Pendentes de Conferência</button>
+        <button class="chip" onclick="setFilter('CRIT', this)">Criticos / Sem Leitura</button>
+        <button class="chip" onclick="setFilter('WARN', this)">Divergencias / Atencao</button>
+        <button class="chip" onclick="setFilter('PEND', this)">Pendentes de Conferencia</button>
       </div>
       <input id="searchInput" class="search" type="text" placeholder="Filtrar por documento, ID SEI, placa, chassi..." oninput="renderFindings()" />
     </div>
@@ -710,7 +709,7 @@
     <div class="grid-2">
       <div class="card">
         <h2>
-          <span>Pontos de Atenção &amp; Onde Conferir no SEI</span>
+          <span>Pontos de Atencao &amp; Onde Conferir no SEI</span>
           <span style="font-size:12px;color:var(--muted);font-weight:500;">Progresso salvo no navegador</span>
         </h2>
         <div id="findingsList"></div>
@@ -718,30 +717,30 @@
 
       <div>
         <div class="card">
-          <h2><span>O que Está Consistente na Extração</span></h2>
+          <h2><span>O que Esta Consistente na Extracao</span></h2>
           <div id="okList"></div>
         </div>
 
         <div class="card">
-          <h2><span>Minuta Prévia de Diligência / Análise</span></h2>
-          <p style="font-size:12px;color:var(--muted);">Inclui automaticamente os itens marcados como "Incluir na diligência".</p>
+          <h2><span>Minuta Previa de Diligencia / Analise</span></h2>
+          <p style="font-size:12px;color:var(--muted);">Inclui automaticamente os itens marcados como "Incluir na diligencia".</p>
           <textarea id="draftText" class="draft-box"></textarea>
         </div>
       </div>
     </div>
 
     <div class="card" id="itemsCard" style="display:none;">
-      <h2><span>Cruzamento de Bens / Veículos Identificados (Placas, Chassis e Ano-Modelo)</span></h2>
+      <h2><span>Cruzamento de Bens / Veiculos Identificados (Placas, Chassis e Ano-Modelo)</span></h2>
       <div class="table-wrap"><table id="itemsTable"></table></div>
     </div>
 
     <div class="card">
-      <h2><span>Mapa Completo dos Documentos Extraídos</span></h2>
+      <h2><span>Mapa Completo dos Documentos Extraidos</span></h2>
       <div class="table-wrap"><table id="docsTable"></table></div>
     </div>
   </div>
 
-  <div class="toast" id="toast">Minuta copiada para a área de transferência!</div>
+  <div class="toast" id="toast">Minuta copiada para a area de transferencia!</div>
 
   <script>
     const AUDIT_DATA = ${JSON.stringify(auditData, null, 2)};
@@ -782,24 +781,24 @@
 
       document.getElementById("kpis").innerHTML = \`
         <div class="kpi">
-          <div class="kpi-label">Documentos na Árvore</div>
+          <div class="kpi-label">Documentos na Arvore</div>
           <div class="kpi-val">\${AUDIT_DATA.docsTotal}</div>
           <div class="kpi-sub">\${AUDIT_DATA.docsSemTexto} sem texto/OCR completo</div>
         </div>
         <div class="kpi">
-          <div class="kpi-label">Alertas Críticos</div>
+          <div class="kpi-label">Alertas Criticos</div>
           <div class="kpi-val c-crit">\${critCount}</div>
-          <div class="kpi-sub">Conferência prioritária no SEI</div>
+          <div class="kpi-sub">Conferencia prioritaria no SEI</div>
         </div>
         <div class="kpi">
-          <div class="kpi-label">Pontos de Atenção</div>
+          <div class="kpi-label">Pontos de Atencao</div>
           <div class="kpi-val c-warn">\${warnCount}</div>
-          <div class="kpi-sub">Divergências ou erros materiais</div>
+          <div class="kpi-sub">Divergencias ou erros materiais</div>
         </div>
         <div class="kpi">
           <div class="kpi-label">Itens Conformes</div>
           <div class="kpi-val c-ok">\${AUDIT_DATA.okItems.length}</div>
-          <div class="kpi-sub">Validações preliminares OK</div>
+          <div class="kpi-sub">Validacoes preliminares OK</div>
         </div>
         <div class="kpi">
           <div class="kpi-label">Conferidos pelo Analista</div>
@@ -822,7 +821,7 @@
       });
 
       if (!filtered.length) {
-        list.innerHTML = '<p style="color:var(--muted);font-size:13px;">Nenhum ponto de atenção para o filtro selecionado.</p>';
+        list.innerHTML = '<p style="color:var(--muted);font-size:13px;">Nenhum ponto de atencao para o filtro selecionado.</p>';
         return;
       }
 
@@ -846,7 +845,7 @@
             </div>
             <div class="check-group">
               <label><input type="checkbox" \${s.checked ? "checked" : ""} onchange="toggleCheck('\${f.id}')" /> Conferido no SEI</label>
-              <label><input type="checkbox" \${s.diligencia ? "checked" : ""} onchange="toggleDiligencia('\${f.id}')" /> Incluir na diligência</label>
+              <label><input type="checkbox" \${s.diligencia ? "checked" : ""} onchange="toggleDiligencia('\${f.id}')" /> Incluir na diligencia</label>
             </div>
           </div>
         \`;
@@ -867,7 +866,7 @@
         <thead>
           <tr>
             <th>Item</th><th>Placa</th><th>Chassi(s) e Contagem</th>
-            <th>Ano Fab/Mod</th><th>Docs SEI</th><th>Diagnóstico</th>
+            <th>Ano Fab/Mod</th><th>Docs SEI</th><th>Diagnostico</th>
           </tr>
         </thead>
         <tbody>
@@ -888,7 +887,7 @@
       document.getElementById("docsTable").innerHTML = \`
         <thead>
           <tr>
-            <th>#</th><th>Documento na Árvore</th><th>ID SEI</th>
+            <th>#</th><th>Documento na Arvore</th><th>ID SEI</th>
             <th>Tipo</th><th>Status</th><th>Chars</th><th>Arquivo Baixado</th>
           </tr>
         </thead>
@@ -911,12 +910,12 @@
       const selecionados = AUDIT_DATA.findings.filter(f => getItemState(f.id).diligencia);
       const linhas = selecionados.length
         ? selecionados.map((f, idx) => \`\${idx + 1}. \${f.diligencia}\`)
-        : ["Nenhum apontamento selecionado para diligência."];
+        : ["Nenhum apontamento selecionado para diligencia."];
       document.getElementById("draftText").value = [
-        \`PRÉ-CONFORMIDADE / DILIGÊNCIA — PROCESSO SEI nº \${AUDIT_DATA.processo}\`,
+        \`PRE-CONFORMIDADE / DILIGENCIA - PROCESSO SEI n\u00ba \${AUDIT_DATA.processo}\`,
         \`Contrato: \${AUDIT_DATA.contrato} | Contratada: \${AUDIT_DATA.contratada}\`,
         "",
-        "Após análise documental preliminar dos autos, solicitam-se os seguintes esclarecimentos e/ou saneamento:",
+        "Apos analise documental preliminar dos autos, solicitam-se os seguintes esclarecimentos e/ou saneamento:",
         "",
         ...linhas
       ].join("\\n");
@@ -942,11 +941,11 @@
 
   const links = getLinks();
   if (!links.length) {
-    console.warn("Nenhum documento encontrado. Expanda as pastas da árvore do processo.");
+    console.warn("Nenhum documento encontrado. Expanda as pastas da arvore do processo.");
     return;
   }
 
-  log(`Processo: ${processoNumero} | Documentos: ${links.length} | Modo binários: ${CFG.modoDownloadBinarios}`);
+  log(`Processo: ${processoNumero} | Documentos: ${links.length} | Modo binarios: ${CFG.modoDownloadBinarios}`);
   const results = [];
 
   for (let i = 0; i < links.length; i++) {
@@ -968,7 +967,7 @@
       idAnexo: ids.idAnexo,
       status: "Pendente",
       tipo: "HTML/SEI",
-      integridade: "Não avaliado",
+      integridade: "Nao avaliado",
       chars: 0,
       texto: "",
       urlAnexo: "",
@@ -983,13 +982,13 @@
 
     try {
       const temTextoDireto = state.txt.length > 40 &&
-        !/Clique aqui para visualizar o conteúdo deste documento em uma nova janela/i.test(state.txt);
+        !/Clique aqui para visualizar o conte\u00fado deste documento em uma nova janela/i.test(state.txt);
 
       if (temTextoDireto) {
         doc.texto = state.txt;
         doc.chars = state.txt.length;
         doc.status = "OK";
-        doc.integridade = "Texto extraído";
+        doc.integridade = "Texto extraido";
 
       } else if (attachmentUrl) {
         const response = await fetch(attachmentUrl, { credentials: "include" });
@@ -1010,24 +1009,24 @@
           doc.chars = doc.texto.length;
           doc.tipo = "PDF";
           doc.status = outPdf.emptyPages.length === outPdf.pages ? "PDF sem texto (imagem/escaneado)" : "OK (PDF)";
-          doc.integridade = outPdf.emptyPages.length ? "PDF com páginas sem texto" : "Texto extraído";
+          doc.integridade = outPdf.emptyPages.length ? "PDF com paginas sem texto" : "Texto extraido";
 
         } else if (mime === "application/zip" || /wordprocessingml/.test(mime)) {
           doc.texto = await extractDocx(buf);
           doc.chars = doc.texto.length;
           doc.tipo = "DOCX";
           doc.status = "OK (DOCX)";
-          doc.integridade = "Texto extraído";
+          doc.integridade = "Texto extraido";
 
         } else if (mime.startsWith("image/")) {
           doc.tipo = mime;
           doc.status = "Somente imagem (sem OCR)";
-          doc.integridade = "Arquivo original necessário para inspeção visual";
+          doc.integridade = "Arquivo original necessario para inspecao visual";
 
         } else {
           doc.tipo = mime;
-          doc.status = "Formato não textual";
-          doc.integridade = "Arquivo original necessário para inspeção";
+          doc.status = "Formato nao textual";
+          doc.integridade = "Arquivo original necessario para inspecao";
         }
 
         const precisaLerAnexo = mime.startsWith("image/") ||
@@ -1045,17 +1044,17 @@
         doc.texto = state.txt;
         doc.chars = state.txt.length;
         doc.status = "Texto parcial/aviso";
-        doc.integridade = "Revisão manual necessária";
+        doc.integridade = "Revisao manual necessaria";
 
       } else {
         doc.status = state.blocked ? "Acesso ao frame bloqueado" : "Sem texto/anexo identificado";
-        doc.integridade = "Não extraído";
+        doc.integridade = "Nao extraido";
       }
 
     } catch (e) {
       doc.erro = e?.message || String(e);
       doc.status = "ERRO";
-      doc.integridade = "Falha na extração";
+      doc.integridade = "Falha na extracao";
       if (attachmentUrl && deveBaixarBinario({ precisaLerAnexo: true, semTextoExtraido: true, erro: true })) {
         try {
           const r2 = await fetch(attachmentUrl, { credentials: "include" });
@@ -1072,7 +1071,7 @@
     }
 
     results.push(doc);
-    log(`${i + 1}/${links.length}: ${titulo} — ${doc.status} (${doc.chars} chars)${doc.arquivoBaixado ? ` [baixado: ${doc.nomeArquivo}]` : ""}`);
+    log(`${i + 1}/${links.length}: ${titulo} - ${doc.status} (${doc.chars} chars)${doc.arquivoBaixado ? ` [baixado: ${doc.nomeArquivo}]` : ""}`);
   }
 
   window.__seiExtraido = results;
@@ -1127,7 +1126,7 @@
       `Executado em: ${report.executadoEm}`,
       `Processo: ${processoNumero}`,
       `URL: ${report.urlProcesso}`,
-      `Total de documentos: ${results.length} | Binários baixados: ${report.arquivosBaixados}`,
+      `Total de documentos: ${results.length} | Binarios baixados: ${report.arquivosBaixados}`,
       `Total de caracteres: ${report.totalCaracteres}`,
       `CONTAGEM: ${JSON.stringify(counts, null, 2)}`,
       ...results.map(d => [
@@ -1135,11 +1134,11 @@
         `DOCUMENTO ${d.n}: ${d.titulo}`,
         `ID documento: ${d.idDocumento || "-"} | ID anexo: ${d.idAnexo || "-"}`,
         `Tipo: ${d.tipo} | Status: ${d.status} | Integridade: ${d.integridade}`,
-        `Caracteres: ${d.chars} | Arquivo baixado: ${d.arquivoBaixado ? d.nomeArquivo : "não"}`,
-        d.paginas ? `Páginas: ${d.paginas} | Sem texto: ${d.paginasSemTexto.join(", ") || "nenhuma"}` : "",
+        `Caracteres: ${d.chars} | Arquivo baixado: ${d.arquivoBaixado ? d.nomeArquivo : "nao"}`,
+        d.paginas ? `Paginas: ${d.paginas} | Sem texto: ${d.paginasSemTexto.join(", ") || "nenhuma"}` : "",
         d.urlAnexo ? `URL do anexo: ${d.urlAnexo}` : "",
         d.erro ? `ERRO: ${d.erro}` : "",
-        "\nCONTEÚDO:\n" + (d.texto || "[Sem conteúdo textual extraído]")
+        "\nCONTEUDO:\n" + (d.texto || "[Sem conteudo textual extraido]")
       ].filter(Boolean).join("\n"))
     ].join("\n");
 
@@ -1163,11 +1162,11 @@
     tipo: d.tipo,
     status: d.status,
     chars: d.chars,
-    baixado: d.arquivoBaixado ? d.nomeArquivo : "não",
+    baixado: d.arquivoBaixado ? d.nomeArquivo : "nao",
     erro: d.erro
   })));
 
-  log(`Concluído! Binários baixados nesta execução: ${report.arquivosBaixados}/${results.length}.`);
+  log(`Concluido! Binarios baixados nesta execucao: ${report.arquivosBaixados}/${results.length}.`);
   log("Abra o arquivo 'sei_pre_conformidade_..._v5_2.html' baixado para revisar o painel.");
 
 })().catch(e => console.error("[SEI Extractor v5.2] Falha geral:", e));
