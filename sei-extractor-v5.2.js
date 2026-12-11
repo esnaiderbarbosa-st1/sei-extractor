@@ -270,23 +270,40 @@
     return { text: pages.join("\n\n"), pages: pdf.numPages, emptyPages: empty };
   };
 
-  const downloadName = (doc, ext) =>
-    `${String(doc.n).padStart(3, "0")}_${safeName(doc.idDocumento || doc.idAnexo || "sem_id")}_${safeName(doc.titulo)}.${ext}`;
+  const extrairObjetoResumo = (docs, fullCorpus) => {
+    const mObj = fullCorpus.match(/(?:Objeto|Descricao\s+do\s+Material|Descricao\s+do\s+Objeto)[:\s-]+([^\n\r]{5,90})/i);
+    if (mObj) {
+      const limpo = clean(mObj[1]).replace(/\s*(?:Prazo|Valor|Vigencia|Quant\.?).*$/i, "").trim();
+      if (limpo.length >= 4) return limpo.slice(0, 45);
+    }
+    const mMat = fullCorpus.match(/\b(HD\s+Externo[^\n|]{0,35}|Veicul[^\n|]{0,35}|Caminha[^\n|]{0,35}|Equipamento[^\n|]{0,35})/i);
+    if (mMat) return clean(mMat[1]).slice(0, 45);
+    return "Objeto_SEI";
+  };
+
+  const buildPrefixoPastaVirtual = (contrato, objeto) => {
+    const cParte = contrato && contrato !== "Nao identificado" ? `Contrato_${safeName(contrato)}` : "Sem_Contrato";
+    const oParte = objeto ? safeName(objeto) : "Objeto_SEI";
+    return `${cParte}__${oParte}`;
+  };
+
+  const downloadName = (doc, ext, prefixo = "") => {
+    const base = `${String(doc.n).padStart(3, "0")}_${safeName(doc.idDocumento || doc.idAnexo || "sem_id")}_${safeName(doc.titulo)}.${ext}`;
+    return prefixo ? `${prefixo}___${base}` : base;
+  };
 
   const extrairContratada = (docs, fullCorpus) => {
-    // 1. Tenta titulo de nota de empenho com nome da empresa antes do valor em R$
     for (const d of docs) {
       const mEmp = (d.titulo || "").match(/Empenho\s+([A-Z0-9 .,&-]{4,55}?)\s*\(R\$/i);
       if (mEmp) return clean(mEmp[1]);
     }
 
-    // 2. Procura rotulos explicitos de contratada/fornecedor/razao social evitando verbos de obrigacao
     const candidatos = [...fullCorpus.matchAll(/(?:Contratada|Fornecedor|Favorecido|Raz[a\u00e3]o\s+Social)[:\s-]+([^\n\r]{4,75})/gi)];
     for (const m of candidatos) {
       const cand = clean(m[1]).replace(/\s*(?:CNPJ|CPF|Insc\.?|End\.?|Telefone).*$/i, "").trim();
       if (!cand) continue;
-      if (/^(?:deve|devem|emitir|apresentar|encaminhar|manter|comprovar|o\s+documento|a\s+nota)\b/i.test(cand)) continue;
-      if (/\b(?:Ltda\.?|S\.?A\.?|ME|EPP|EIRELI)\b/i.test(cand) || cand.length >= 6) {
+      if (/^(?:deve|devem|emitir|apresentar|encaminhar|manter|comprovar|o\s+documento|a\s+nota|que\s+o)\b/i.test(cand)) continue;
+      if (/\b(?:Ltda\.?|S\.?A\.?|ME|EPP|EIRELI)\b/i.test(cand) || (cand.length >= 6 && /^[A-Z0-9]/.test(cand))) {
         return cand.slice(0, 65);
       }
     }
@@ -304,7 +321,10 @@
     const fullCorpus = docs.map(d => `[DOC ${d.n} | ${d.titulo} | ID ${d.idDocumento}]\n${d.texto}`).join("\n\n");
 
     const contratoMatch = fullCorpus.match(/Contrato(?:\s+Administrativo)?\s*n[o\u00ba\u00b0.]*\s*([\d./-]+)/i);
+    const contrato = contratoMatch ? contratoMatch[1] : "Nao identificado";
     const contratada = extrairContratada(docs, fullCorpus);
+    const objetoResumo = extrairObjetoResumo(docs, fullCorpus);
+    const prefixoArquivos = buildPrefixoPastaVirtual(contrato, objetoResumo);
 
     const parseMoeda = s => parseFloat(s.replace(/\./g, "").replace(",", "."));
     const candidatosContrato = [...fullCorpus.matchAll(/(?:valor\s+(?:total|global|do\s+contrato|contratual)|total\s+(?:geral|da\s+nota|das\s+notas))[^\nR$]{0,50}R\$\s*([\d.]+,\d{2})/gi)]
@@ -332,7 +352,6 @@
     const docsFisc = docs.filter(d => matchDoc(d, /relat[o\u00f3]rio de fiscaliza[c\u00e7][a\u00e3]o|fiscaliza[c\u00e7][a\u00e3]o|portaria/i, /relat[o\u00f3]rio\s+de\s+fiscaliza[c\u00e7][a\u00e3]o|portaria\s+n[o\u00ba\u00b0.]/i));
     const docsCert = docs.filter(d => matchDoc(d, /certid[a\u00e3]o|fgts|trabalhista|fazenda|regularidade/i, /certid[a\u00e3]o\s+(negativa|positiva)/i));
 
-    // Considera sem texto util apenas documentos com texto muito curto (< 250 chars), erro ou imagem sem OCR
     const docsSemLeitura = docs.filter(d =>
       !d.texto ||
       d.texto.trim().length < 250 ||
@@ -538,8 +557,10 @@
 
     return {
       processo: procNum,
-      contrato: contratoMatch ? contratoMatch[1] : "Nao identificado",
+      contrato,
       contratada,
+      objetoResumo,
+      prefixoArquivos,
       valorRef,
       docsTotal: docs.length,
       docsSemTexto: docsSemLeitura.length,
@@ -725,6 +746,7 @@
         <div class="meta">
           <span><strong>Contrato:</strong> ${escHtml(auditData.contrato)}</span>
           <span><strong>Contratada:</strong> ${escHtml(auditData.contratada)}</span>
+          <span><strong>Objeto:</strong> ${escHtml(auditData.objetoResumo)}</span>
           <span><strong>Valor Referencia:</strong> ${escHtml(auditData.valorRef)}</span>
           <span><strong>Gerado em:</strong> ${new Date().toLocaleString("pt-BR")}</span>
         </div>
@@ -955,7 +977,7 @@
         : ["Nenhum apontamento selecionado para diligencia."];
       document.getElementById("draftText").value = [
         \`PRE-CONFORMIDADE / DILIGENCIA - PROCESSO SEI n\u00ba \${AUDIT_DATA.processo}\`,
-        \`Contrato: \${AUDIT_DATA.contrato} | Contratada: \${AUDIT_DATA.contratada}\`,
+        \`Contrato: \${AUDIT_DATA.contrato} | Contratada: \${AUDIT_DATA.contratada} | Objeto: \${AUDIT_DATA.objetoResumo}\`,
         "",
         "Apos analise documental preliminar dos autos, solicitam-se os seguintes esclarecimentos e/ou saneamento:",
         "",
@@ -1124,6 +1146,23 @@
   const auditData = analisarPreConformidade(results, processoNumero);
   window.__seiPreConformidade = auditData;
 
+  // Aplica o prefixo Contrato + Objeto aos nomes dos arquivos baixados nesta execucao
+  for (const d of results) {
+    if (d.arquivoBaixado && d.nomeArquivo && !d.nomeArquivo.startsWith(auditData.prefixoArquivos)) {
+      d.nomeArquivo = `${auditData.prefixoArquivos}___${d.nomeArquivo}`;
+    }
+  }
+  auditData.documentos = results.map(d => ({
+    n: d.n,
+    titulo: d.titulo,
+    idDocumento: d.idDocumento || "-",
+    tipo: d.tipo,
+    status: d.status,
+    chars: d.chars,
+    baixado: d.arquivoBaixado ? d.nomeArquivo : "nao",
+    alerta: d.chars < 250 || d.status === "ERRO" || d.status === "Somente imagem (sem OCR)" || d.status === "PDF sem texto (imagem/escaneado)"
+  }));
+
   const report = {
     versao: VERSION,
     executadoEm: new Date().toISOString(),
@@ -1158,7 +1197,7 @@
     const htmlDashboard = buildDashboardHtml(auditData);
     downloadBlob(
       new Blob([htmlDashboard], { type: "text/html;charset=utf-8" }),
-      `sei_pre_conformidade_${safeName(processoNumero)}_v5_2.html`
+      `${auditData.prefixoArquivos}___sei_pre_conformidade_${safeName(processoNumero)}_v5_2.html`
     );
   }
 
@@ -1167,6 +1206,7 @@
       `SEI EXTRACTOR v${VERSION}`,
       `Executado em: ${report.executadoEm}`,
       `Processo: ${processoNumero}`,
+      `Contrato: ${auditData.contrato} | Contratada: ${auditData.contratada} | Objeto: ${auditData.objetoResumo}`,
       `URL: ${report.urlProcesso}`,
       `Total de documentos: ${results.length} | Binarios baixados: ${report.arquivosBaixados}`,
       `Total de caracteres: ${report.totalCaracteres}`,
@@ -1186,14 +1226,14 @@
 
     downloadBlob(
       new Blob([txt], { type: "text/plain;charset=utf-8" }),
-      "sei_documentos_extraidos_v5_2.txt"
+      `${auditData.prefixoArquivos}___sei_documentos_extraidos_v5_2.txt`
     );
   }
 
   if (CFG.exportarJson) {
     downloadBlob(
       new Blob([JSON.stringify(report, null, 2)], { type: "application/json;charset=utf-8" }),
-      "sei_relatorio_v5_2.json"
+      `${auditData.prefixoArquivos}___sei_relatorio_v5_2.json`
     );
   }
 
@@ -1209,6 +1249,6 @@
   })));
 
   log(`Concluido! Binarios baixados nesta execucao: ${report.arquivosBaixados}/${results.length}.`);
-  log("Abra o arquivo 'sei_pre_conformidade_..._v5_2.html' baixado para revisar o painel.");
+  log("Abra o arquivo HTML gerado para revisar o painel.");
 
 })().catch(e => console.error("[SEI Extractor v5.2] Falha geral:", e));
