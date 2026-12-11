@@ -271,13 +271,16 @@
   };
 
   const extrairObjetoResumo = (docs, fullCorpus) => {
-    const mObj = fullCorpus.match(/(?:Objeto|Descri\u00e7\u00e3o\s+do\s+Material|Descricao\s+do\s+Material|Descri\u00e7\u00e3o\s+do\s+Objeto|Descricao\s+do\s+Objeto)[:\s-]+([^\n\r]{5,90})/i);
+    const mMat = fullCorpus.match(/\b(HD\s+Externo\s*\d*\s*(?:TB|GB)?|Ve\u00edcul[^\n|]{0,30}|Veicul[^\n|]{0,30}|Caminh\u00e3[^\n|]{0,30}|Caminha[^\n|]{0,30})/i);
+    if (mMat) return clean(mMat[1]).slice(0, 40);
+
+    const mObj = fullCorpus.match(/(?:Objeto|Descri\u00e7\u00e3o\s+do\s+Material|Descricao\s+do\s+Material)[:\s-]+([^\n\r]{5,80})/i);
     if (mObj) {
-      const limpo = clean(mObj[1]).replace(/\s*(?:Prazo|Valor|Vig\u00eancia|Vigencia|Quant\.?).*$/i, "").trim();
-      if (limpo.length >= 4) return limpo.slice(0, 45);
+      const limpo = clean(mObj[1]).replace(/\s*(?:Prazo|Valor|Vig\u00eancia|Vigencia|Quant\.?|da\s+Ordem|vinculada).*$/i, "").trim();
+      if (limpo.length >= 4 && !/^(?:da\s+Ordem|de\s+Entrega|vinculada)/i.test(limpo)) {
+        return limpo.slice(0, 40);
+      }
     }
-    const mMat = fullCorpus.match(/\b(HD\s+Externo[^\n|]{0,35}|Ve\u00edcul[^\n|]{0,35}|Veicul[^\n|]{0,35}|Caminh\u00e3[^\n|]{0,35}|Caminha[^\n|]{0,35}|Equipamento[^\n|]{0,35})/i);
-    if (mMat) return clean(mMat[1]).slice(0, 45);
     return "Objeto_SEI";
   };
 
@@ -370,7 +373,7 @@
       findings.push({
         id: nextId(),
         sev: "CRIT",
-        label: `Cr\u00edtico \u2022 Integridade da Leitura`,
+        label: "Cr\u00edtico / Integridade da Leitura",
         titulo: `${docsSemLeitura.length} documento(s) sem texto extra\u00edvel, com imagem/OCR pendente ou falha`,
         desc: "Estes documentos n\u00e3o tiveram texto extra\u00eddo pelo leitor autom\u00e1tico e exigem confer\u00eancia visual direta no SEI.",
         docs: "Conferir no SEI os documentos listados abaixo:",
@@ -391,7 +394,7 @@
         titulo: "PDFs com texto extra\u00eddo e p\u00e1ginas pontuais sem camada de texto",
         detalhe: docsPaginasParciais.map(d =>
           `Doc. ${d.n} (${d.titulo} - ID ${d.idDocumento}): ${d.chars.toLocaleString("pt-BR")} chars extra\u00eddos; p\u00e1g. sem texto: ${d.paginasSemTexto.join(", ")}`
-        ).join(` \u2022 `)
+        ).join(" ; ")
       });
     }
 
@@ -411,7 +414,7 @@
     if (presentes.length) {
       okItems.push({
         titulo: `Pe\u00e7as-chave identificadas (${presentes.length}/${pecasEssenciais.length})`,
-        detalhe: presentes.map(p => `${p.nome}: ${p.lista.map(d => `Doc. ${d.n}`).join(", ")}`).join(` \u2022 `)
+        detalhe: presentes.map(p => `${p.nome}: ${p.lista.map(d => `Doc. ${d.n}`).join(", ")}`).join(" ; ")
       });
     }
 
@@ -419,7 +422,7 @@
       findings.push({
         id: nextId(),
         sev: faltantes.some(f => f.critico) ? "CRIT" : "WARN",
-        label: `Instru\u00e7\u00e3o \u2022 Pe\u00e7as Faltantes`,
+        label: "Instru\u00e7\u00e3o / Pe\u00e7as Faltantes",
         titulo: `Pe\u00e7a(s) n\u00e3o localizada(s) por t\u00edtulo/cabe\u00e7alho: ${faltantes.map(f => f.nome).join(", ")}`,
         desc: "Verifique se esses documentos constam dentro de anexos PDF sem OCR, com nomenclatura diferente ou em processo vinculado.",
         docs: "Conferir na \u00e1rvore do processo SEI e nos documentos sem texto/OCR.",
@@ -441,7 +444,7 @@
       findings.push({
         id: nextId(),
         sev: "CRIT",
-        label: `Cr\u00edtico \u2022 Recebimento`,
+        label: "Cr\u00edtico / Recebimento",
         titulo: "Ocorr\u00eancia/ressalva no Recebimento Provis\u00f3rio sem comprova\u00e7\u00e3o de reparo no Definitivo",
         desc: `O TRP registrou ressalva (${trechos}), enquanto o TRD/Fiscaliza\u00e7\u00e3o atestou recebimento definitivo sem juntar comprova\u00e7\u00e3o do saneamento.`,
         docs: "Abrir no SEI:",
@@ -461,7 +464,7 @@
       findings.push({
         id: nextId(),
         sev: "WARN",
-        label: `Diverg\u00eancia \u2022 Chassi`,
+        label: "Diverg\u00eancia / Chassi",
         titulo: `Chassi(s) fora do padr\u00e3o de 17 caracteres (${chassisInvalidos.map(c => `${c} [${c.length}c]`).join(", ")})`,
         desc: "Foram detectados c\u00f3digos de chassi com quantidade de caracteres diferente de 17 no texto extra\u00eddo.",
         docs: "Abrir no SEI:",
@@ -478,7 +481,7 @@
       findings.push({
         id: nextId(),
         sev: "WARN",
-        label: `Diverg\u00eancia \u2022 Ano-Modelo`,
+        label: "Diverg\u00eancia / Ano-Modelo",
         titulo: `Combina\u00e7\u00f5es distintas de Ano Fab/Mod nos autos: ${anosEncontrados.join(" vs. ")}`,
         desc: "H\u00e1 diverg\u00eancia de ano de fabrica\u00e7\u00e3o/modelo entre os documentos extra\u00eddos.",
         docs: "Abrir no SEI:",
@@ -493,7 +496,7 @@
       findings.push({
         id: nextId(),
         sev: "WARN",
-        label: `Erro Material \u2022 Datas`,
+        label: "Erro Material / Datas",
         titulo: `Data(s) com ano truncado/an\u00f4malo: ${datasAnomalas.join(", ")}`,
         desc: "Foi encontrada data com ano incompleto no texto extra\u00eddo.",
         docs: "Abrir no SEI:",
@@ -505,7 +508,7 @@
     const retencoes = [...fullCorpus.matchAll(/(?:IRPJ|IRRF|INSS|ISS|Reten[c\u00e7][a\u00e3]o|Desconto)[^\n]{0,60}R\$\s*([\d.]+,\d{2})/gi)];
     if (retencoes.length && docsNfe.length) {
       okItems.push({
-        titulo: `Reten\u00e7\u00e3o tribut\u00e1ria identificada nas NF-e / documentos`,
+        titulo: "Reten\u00e7\u00e3o tribut\u00e1ria identificada nas NF-e / documentos",
         detalhe: `${retencoes.length} refer\u00eancia(s) de reten\u00e7\u00e3o/desconto localizada(s); conferir reten\u00e7\u00f5es na liquida\u00e7\u00e3o.`
       });
     }
@@ -553,7 +556,7 @@
         anos: anosPlaca.join(" vs. ") || "Conferir",
         diffAno,
         docsRef: docsPlaca.map(d => `Doc.${d.n}`).join(", ") || "-",
-        obs: motivos.length ? motivos.join(` \u2022 `) : `OK na extra\u00e7\u00e3o textual`
+        obs: motivos.length ? motivos.join(" ; ") : "OK na extra\u00e7\u00e3o textual"
       };
     });
 
@@ -743,7 +746,7 @@
   <div class="container">
     <header>
       <div>
-        <div class="eyebrow">Painel de Pr\u00e9-Conformidade \u2022 SEI Extractor v5.2</div>
+        <div class="eyebrow">Painel de Pr\u00e9-Conformidade - SEI Extractor v5.2</div>
         <h1>Processo SEI n\u00ba ${escHtml(auditData.processo)}</h1>
         <div class="meta">
           <span><strong>Contrato:</strong> ${escHtml(auditData.contrato)}</span>
