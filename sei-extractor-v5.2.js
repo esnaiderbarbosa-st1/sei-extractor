@@ -273,6 +273,28 @@
   const downloadName = (doc, ext) =>
     `${String(doc.n).padStart(3, "0")}_${safeName(doc.idDocumento || doc.idAnexo || "sem_id")}_${safeName(doc.titulo)}.${ext}`;
 
+  const extrairContratada = (docs, fullCorpus) => {
+    // 1. Tenta titulo de nota de empenho com nome da empresa antes do valor em R$
+    for (const d of docs) {
+      const mEmp = (d.titulo || "").match(/Empenho\s+([A-Z0-9 .,&-]{4,55}?)\s*\(R\$/i);
+      if (mEmp) return clean(mEmp[1]);
+    }
+
+    // 2. Procura rotulos explicitos de contratada/fornecedor/razao social evitando verbos de obrigacao
+    const candidatos = [...fullCorpus.matchAll(/(?:Contratada|Fornecedor|Favorecido|Raz[a\u00e3]o\s+Social)[:\s-]+([^\n\r]{4,75})/gi)];
+    for (const m of candidatos) {
+      const cand = clean(m[1]).replace(/\s*(?:CNPJ|CPF|Insc\.?|End\.?|Telefone).*$/i, "").trim();
+      if (!cand) continue;
+      if (/^(?:deve|devem|emitir|apresentar|encaminhar|manter|comprovar|o\s+documento|a\s+nota)\b/i.test(cand)) continue;
+      if (/\b(?:Ltda\.?|S\.?A\.?|ME|EPP|EIRELI)\b/i.test(cand) || cand.length >= 6) {
+        return cand.slice(0, 65);
+      }
+    }
+
+    const cnpjMatch = fullCorpus.match(/\b\d{2}\.\d{3}\.\d{3}\/\d{4}-\d{2}\b/);
+    return cnpjMatch ? `CNPJ ${cnpjMatch[0]}` : "Nao identificada";
+  };
+
   const analisarPreConformidade = (docs, procNum) => {
     const findings = [];
     const okItems = [];
@@ -282,8 +304,7 @@
     const fullCorpus = docs.map(d => `[DOC ${d.n} | ${d.titulo} | ID ${d.idDocumento}]\n${d.texto}`).join("\n\n");
 
     const contratoMatch = fullCorpus.match(/Contrato(?:\s+Administrativo)?\s*n[o\u00ba\u00b0.]*\s*([\d./-]+)/i);
-    const cnpjMatch = fullCorpus.match(/\b\d{2}\.\d{3}\.\d{3}\/\d{4}-\d{2}\b/);
-    const contratadaMatch = fullCorpus.match(/(?:Contratada|Empresa|Favorecido|Raz[a\u00e3]o\s+Social)[:\s-]+([A-Z0-9 .,&-]{5,70}(?:Ltda\.?|S\.?A\.?|ME|EPP|EIRELI))/i);
+    const contratada = extrairContratada(docs, fullCorpus);
 
     const parseMoeda = s => parseFloat(s.replace(/\./g, "").replace(",", "."));
     const candidatosContrato = [...fullCorpus.matchAll(/(?:valor\s+(?:total|global|do\s+contrato|contratual)|total\s+(?:geral|da\s+nota|das\s+notas))[^\nR$]{0,50}R\$\s*([\d.]+,\d{2})/gi)]
@@ -311,14 +332,26 @@
     const docsFisc = docs.filter(d => matchDoc(d, /relat[o\u00f3]rio de fiscaliza[c\u00e7][a\u00e3]o|fiscaliza[c\u00e7][a\u00e3]o|portaria/i, /relat[o\u00f3]rio\s+de\s+fiscaliza[c\u00e7][a\u00e3]o|portaria\s+n[o\u00ba\u00b0.]/i));
     const docsCert = docs.filter(d => matchDoc(d, /certid[a\u00e3]o|fgts|trabalhista|fazenda|regularidade/i, /certid[a\u00e3]o\s+(negativa|positiva)/i));
 
-    const docsSemLeitura = docs.filter(d => !d.texto || d.texto.trim().length < 25 || d.status === "ERRO" || (d.paginasSemTexto?.length > 0));
+    // Considera sem texto util apenas documentos com texto muito curto (< 250 chars), erro ou imagem sem OCR
+    const docsSemLeitura = docs.filter(d =>
+      !d.texto ||
+      d.texto.trim().length < 250 ||
+      d.status === "ERRO" ||
+      d.status === "Somente imagem (sem OCR)" ||
+      d.status === "PDF sem texto (imagem/escaneado)"
+    );
+
+    const docsPaginasParciais = docs.filter(d =>
+      !docsSemLeitura.includes(d) && (d.paginasSemTexto?.length > 0)
+    );
+
     if (docsSemLeitura.length) {
       findings.push({
         id: nextId(),
         sev: "CRIT",
         label: "Critico • Integridade da Leitura",
         titulo: `${docsSemLeitura.length} documento(s) sem texto extraivel, com imagem/OCR pendente ou falha`,
-        desc: "Estes documentos nao puderam ser lidos integralmente pelo extrator automatico e exigem conferencia visual direta no SEI.",
+        desc: "Estes documentos nao tiveram texto extraido pelo leitor automatico e exigem conferencia visual direta no SEI.",
         docs: "Conferir no SEI os documentos listados abaixo:",
         docsLista: docsSemLeitura.map(d =>
           `Doc. ${d.n} - ${d.titulo} | ID SEI: ${d.idDocumento || "sem ID"} | Status: ${d.status}`
@@ -327,8 +360,17 @@
       });
     } else {
       okItems.push({
-        titulo: "100% dos documentos extraidos com texto legivel",
-        detalhe: `Todos os ${docs.length} documentos da arvore tiveram texto extraido sem paginas em branco ou anexos ilegíveis.`
+        titulo: "100% dos documentos com texto extraido",
+        detalhe: `Todos os ${docs.length} documentos da arvore tiveram texto extraido sem arquivos sem OCR ou falhas.`
+      });
+    }
+
+    if (docsPaginasParciais.length) {
+      okItems.push({
+        titulo: "PDFs com texto extraido e paginas pontuais sem camada de texto",
+        detalhe: docsPaginasParciais.map(d =>
+          `Doc. ${d.n} (${d.titulo} - ID ${d.idDocumento}): ${d.chars.toLocaleString("pt-BR")} chars extraidos; pag. sem texto: ${d.paginasSemTexto.join(", ")}`
+        ).join(" • ")
       });
     }
 
@@ -497,7 +539,7 @@
     return {
       processo: procNum,
       contrato: contratoMatch ? contratoMatch[1] : "Nao identificado",
-      contratada: contratadaMatch ? clean(contratadaMatch[1]) : (cnpjMatch ? `CNPJ ${cnpjMatch[0]}` : "Nao identificada"),
+      contratada,
       valorRef,
       docsTotal: docs.length,
       docsSemTexto: docsSemLeitura.length,
@@ -512,7 +554,7 @@
         status: d.status,
         chars: d.chars,
         baixado: d.arquivoBaixado ? d.nomeArquivo : "nao",
-        alerta: !d.texto || d.texto.length < 25 || d.status === "ERRO" || (d.paginasSemTexto?.length > 0)
+        alerta: docsSemLeitura.includes(d)
       }))
     };
   };
@@ -1031,7 +1073,7 @@
 
         const precisaLerAnexo = mime.startsWith("image/") ||
           (!["application/pdf", "application/zip"].includes(mime) && !/wordprocessingml/.test(mime));
-        const semTextoExtraido = (mime === "application/pdf" && outPdf && outPdf.emptyPages.length > 0) || doc.chars < 25;
+        const semTextoExtraido = (mime === "application/pdf" && outPdf && outPdf.emptyPages.length === outPdf.pages) || doc.chars < 250;
 
         if (deveBaixarBinario({ precisaLerAnexo, semTextoExtraido, erro: false })) {
           downloadBlob(blob, fileName);
