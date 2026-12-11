@@ -373,6 +373,7 @@
       findings.push({
         id: nextId(),
         sev: "CRIT",
+        origem: "SCRIPT",
         label: "Cr\u00edtico / Integridade da Leitura",
         titulo: `${docsSemLeitura.length} documento(s) sem texto extra\u00edvel, com imagem/OCR pendente ou falha`,
         desc: "Estes documentos n\u00e3o tiveram texto extra\u00eddo pelo leitor autom\u00e1tico e exigem confer\u00eancia visual direta no SEI.",
@@ -422,6 +423,7 @@
       findings.push({
         id: nextId(),
         sev: faltantes.some(f => f.critico) ? "CRIT" : "WARN",
+        origem: "SCRIPT",
         label: "Instru\u00e7\u00e3o / Pe\u00e7as Faltantes",
         titulo: `Pe\u00e7a(s) n\u00e3o localizada(s) por t\u00edtulo/cabe\u00e7alho: ${faltantes.map(f => f.nome).join(", ")}`,
         desc: "Verifique se esses documentos constam dentro de anexos PDF sem OCR, com nomenclatura diferente ou em processo vinculado.",
@@ -444,6 +446,7 @@
       findings.push({
         id: nextId(),
         sev: "CRIT",
+        origem: "SCRIPT",
         label: "Cr\u00edtico / Recebimento",
         titulo: "Ocorr\u00eancia/ressalva no Recebimento Provis\u00f3rio sem comprova\u00e7\u00e3o de reparo no Definitivo",
         desc: `O TRP registrou ressalva (${trechos}), enquanto o TRD/Fiscaliza\u00e7\u00e3o atestou recebimento definitivo sem juntar comprova\u00e7\u00e3o do saneamento.`,
@@ -464,6 +467,7 @@
       findings.push({
         id: nextId(),
         sev: "WARN",
+        origem: "SCRIPT",
         label: "Diverg\u00eancia / Chassi",
         titulo: `Chassi(s) fora do padr\u00e3o de 17 caracteres (${chassisInvalidos.map(c => `${c} [${c.length}c]`).join(", ")})`,
         desc: "Foram detectados c\u00f3digos de chassi com quantidade de caracteres diferente de 17 no texto extra\u00eddo.",
@@ -481,6 +485,7 @@
       findings.push({
         id: nextId(),
         sev: "WARN",
+        origem: "SCRIPT",
         label: "Diverg\u00eancia / Ano-Modelo",
         titulo: `Combina\u00e7\u00f5es distintas de Ano Fab/Mod nos autos: ${anosEncontrados.join(" vs. ")}`,
         desc: "H\u00e1 diverg\u00eancia de ano de fabrica\u00e7\u00e3o/modelo entre os documentos extra\u00eddos.",
@@ -496,6 +501,7 @@
       findings.push({
         id: nextId(),
         sev: "WARN",
+        origem: "SCRIPT",
         label: "Erro Material / Datas",
         titulo: `Data(s) com ano truncado/an\u00f4malo: ${datasAnomalas.join(", ")}`,
         desc: "Foi encontrada data com ano incompleto no texto extra\u00eddo.",
@@ -600,6 +606,8 @@
       --text: #e6edf7;
       --muted: #93a4be;
       --accent: #38bdf8;
+      --ai: #a78bfa;
+      --ai-bg: rgba(167, 139, 250, 0.14);
       --ok: #22c55e;
       --ok-bg: rgba(34, 197, 94, 0.12);
       --warn: #f59e0b;
@@ -639,6 +647,19 @@
     }
     button:hover { border-color: var(--accent); background: #1e293b; }
     button.primary { background: var(--accent); color: #06101d; border-color: var(--accent); }
+    button.ai-btn { background: var(--ai-bg); color: #ddd6fe; border-color: rgba(167, 139, 250, 0.45); }
+    button.ai-btn:hover { background: rgba(167, 139, 250, 0.25); border-color: var(--ai); }
+    .ai-summary-card {
+      background: linear-gradient(135deg, rgba(167, 139, 250, 0.12), rgba(56, 189, 248, 0.08));
+      border: 1px solid rgba(167, 139, 250, 0.4);
+      border-radius: 14px; padding: 16px 20px; margin-bottom: 20px; display: none;
+    }
+    .ai-summary-head {
+      display: flex; justify-content: space-between; align-items: center; gap: 10px;
+      margin-bottom: 8px; font-size: 12px; font-weight: 700; text-transform: uppercase;
+      letter-spacing: 0.06em; color: #ddd6fe;
+    }
+    .ai-summary-text { font-size: 13.5px; color: var(--text); }
     .kpis {
       display: grid; grid-template-columns: repeat(auto-fit, minmax(195px, 1fr));
       gap: 14px; margin-bottom: 20px;
@@ -650,7 +671,7 @@
     .kpi-label { font-size: 12px; color: var(--muted); margin-bottom: 6px; }
     .kpi-val { font-size: 26px; font-weight: 800; }
     .kpi-sub { font-size: 12px; color: var(--muted); margin-top: 4px; }
-    .c-ok { color: var(--ok); } .c-warn { color: var(--warn); } .c-crit { color: var(--crit); }
+    .c-ok { color: var(--ok); } .c-warn { color: var(--warn); } .c-crit { color: var(--crit); } .c-ai { color: var(--ai); }
     .toolbar {
       display: flex; flex-wrap: wrap; justify-content: space-between; gap: 12px;
       background: var(--surface); border: 1px solid var(--border);
@@ -680,13 +701,16 @@
       border: 1px solid var(--border); background: var(--surface-2);
       border-radius: 10px; padding: 14px; margin-bottom: 12px;
     }
+    .finding.is-ai { border-left: 3px solid var(--ai); }
     .finding-top { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 8px; margin-bottom: 8px; }
+    .badges-left { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
     .badge {
       display: inline-block; padding: 2px 8px; border-radius: 6px;
       font-size: 11px; font-weight: 700; text-transform: uppercase;
     }
     .b-crit { background: var(--crit-bg); color: var(--crit); border: 1px solid rgba(239,68,68,0.35); }
     .b-warn { background: var(--warn-bg); color: var(--warn); border: 1px solid rgba(245,158,11,0.35); }
+    .b-ai { background: var(--ai-bg); color: #ddd6fe; border: 1px solid rgba(167,139,250,0.4); }
     .finding-title { font-size: 14px; font-weight: 700; margin-bottom: 6px; }
     .finding-desc { font-size: 13px; color: var(--muted); margin-bottom: 10px; }
     .docs-ref {
@@ -711,6 +735,7 @@
       padding: 10px 12px; border-radius: 8px; background: var(--surface-2);
       border-left: 3px solid var(--ok); margin-bottom: 10px; font-size: 13px;
     }
+    .ok-item.is-ai { border-left-color: var(--ai); }
     .ok-item strong { display: block; margin-bottom: 2px; }
     .ok-item span { color: var(--muted); font-size: 12px; }
     .table-wrap { overflow-x: auto; max-height: 440px; }
@@ -730,14 +755,33 @@
       border: 1px solid var(--border); border-radius: 10px; padding: 12px;
       font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 12px; margin-top: 10px;
     }
+    .modal-backdrop {
+      position: fixed; inset: 0; background: rgba(4, 7, 13, 0.78);
+      display: none; align-items: center; justify-content: center; padding: 20px; z-index: 90;
+    }
+    .modal {
+      width: 100%; max-width: 780px; background: var(--surface);
+      border: 1px solid var(--border); border-radius: 14px; padding: 20px 24px;
+    }
+    .modal h3 { font-size: 16px; margin-bottom: 6px; }
+    .modal p { font-size: 13px; color: var(--muted); margin-bottom: 12px; }
+    .modal textarea {
+      width: 100%; min-height: 240px; background: var(--bg); color: var(--text);
+      border: 1px solid var(--border); border-radius: 10px; padding: 12px;
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 12px;
+    }
+    .modal-actions {
+      display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center;
+      gap: 10px; margin-top: 12px;
+    }
     .toast {
       position: fixed; bottom: 20px; right: 20px; background: var(--ok); color: #052e16;
       font-weight: 700; padding: 10px 16px; border-radius: 8px; font-size: 13px; display: none; z-index: 99;
     }
     @media print {
       body { background: #fff; color: #000; padding: 0; }
-      .header-actions, .toolbar, button, .check-group { display: none !important; }
-      .card, header, .kpi, .finding { background: #fff; border-color: #cbd5e1; color: #000; }
+      .header-actions, .toolbar, button, .check-group, .modal-backdrop { display: none !important; }
+      .card, header, .kpi, .finding, .ai-summary-card { background: #fff; border-color: #cbd5e1; color: #000; }
       .finding-desc, .meta, .ok-item span, .kpi-sub { color: #334155; }
     }
   </style>
@@ -757,11 +801,20 @@
         </div>
       </div>
       <div class="header-actions">
-        <button onclick="gerarMinuta()">Atualizar Minuta</button>
+        <button class="ai-btn" onclick="abrirModalIA()">Importar Pente-Fino (IA)</button>
+        <button onclick="copiarPromptIA()">Copiar Prompt de Auditoria</button>
         <button class="primary" onclick="copiarMinuta()">Copiar Minuta de Dilig\u00eancia</button>
         <button onclick="window.print()">Imprimir / Salvar PDF</button>
       </div>
     </header>
+
+    <div class="ai-summary-card" id="aiSummaryCard">
+      <div class="ai-summary-head">
+        <span>Parecer Preliminar do Pente-Fino (IA)</span>
+        <button style="padding:4px 10px;font-size:11px;" onclick="limparDadosIA()">Remover Dados da IA</button>
+      </div>
+      <div class="ai-summary-text" id="aiSummaryText"></div>
+    </div>
 
     <section class="kpis" id="kpis"></section>
 
@@ -770,6 +823,7 @@
         <button class="chip active" onclick="setFilter('ALL', this)">Todos os Achados</button>
         <button class="chip" onclick="setFilter('CRIT', this)">Cr\u00edticos / Sem Leitura</button>
         <button class="chip" onclick="setFilter('WARN', this)">Diverg\u00eancias / Aten\u00e7\u00e3o</button>
+        <button class="chip" onclick="setFilter('IA', this)">Somente Pente-Fino IA</button>
         <button class="chip" onclick="setFilter('PEND', this)">Pendentes de Confer\u00eancia</button>
       </div>
       <input id="searchInput" class="search" type="text" placeholder="Filtrar por documento, ID SEI, placa, chassi..." oninput="renderFindings()" />
@@ -809,13 +863,94 @@
     </div>
   </div>
 
-  <div class="toast" id="toast">Minuta copiada para a \u00e1rea de transfer\u00eancia!</div>
+  <div class="modal-backdrop" id="modalIA" onclick="if(event.target===this) fecharModalIA()">
+    <div class="modal">
+      <h3>Importar Pente-Fino da IA (JSON)</h3>
+      <p>Cole abaixo a resposta JSON gerada pela IA a partir do arquivo <code>.txt</code> extra\u00eddo (pode colar mesmo com crases <code>\`\`\`json</code>) ou selecione um arquivo <code>.json</code>.</p>
+      <textarea id="jsonInputIA" placeholder='{"resumoAnalise": "...", "achadosIA": [...], "itensConformesIA": [...]}'></textarea>
+      <div class="modal-actions">
+        <div>
+          <input type="file" id="fileInputIA" accept=".json,.txt" style="font-size:12px;color:var(--muted);" onchange="lerArquivoIA(event)" />
+        </div>
+        <div style="display:flex;gap:8px;">
+          <button onclick="fecharModalIA()">Cancelar</button>
+          <button class="primary" onclick="aplicarJsonIA()">Integrar ao Painel</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="toast" id="toast">Copiado!</div>
 
   <script>
-    const AUDIT_DATA = ${JSON.stringify(auditData, null, 2)};
-    const STORAGE_KEY = "sei_preconf_" + AUDIT_DATA.processo;
+    const BASE_AUDIT_DATA = ${JSON.stringify(auditData, null, 2)};
+    const STORAGE_KEY = "sei_preconf_" + BASE_AUDIT_DATA.processo;
+    const AI_STORAGE_KEY = "sei_preconf_ia_" + BASE_AUDIT_DATA.processo;
     let state = JSON.parse(localStorage.getItem(STORAGE_KEY) || "{}");
+    let aiData = JSON.parse(localStorage.getItem(AI_STORAGE_KEY) || "null");
     let currentFilter = "ALL";
+
+    const PROMPT_AUDITORIA = [
+      "Atue como Analista de Controle Interno da Pol\\u00edcia Militar do Estado do Acre (USCI/PMAC), aplicando a Lei Federal n\\u00ba 14.133/2021, o Decreto Estadual n\\u00ba 11.762/2025, a Portaria PMAC n\\u00ba 01/2026 e a IN CGE n\\u00ba 03/2026.",
+      "",
+      "Analise o arquivo .txt anexo contendo os documentos extra\\u00eddos de um processo administrativo do SEI-AC e fa\\u00e7a um pente-fino t\\u00e9cnico de pr\\u00e9-conformidade para liquida\\u00e7\\u00e3o/pagamento.",
+      "",
+      "Verifique obrigatoriamente:",
+      "1. Instru\\u00e7\\u00e3o e compet\\u00eancia (Contrato/Ata/Ades\\u00e3o, Empenho, Ordem de Fornecimento/Servi\\u00e7o, NF/DANFE, Atesto, TRP, TRD, Relat\\u00f3rio de Fiscaliza\\u00e7\\u00e3o, Certid\\u00f5es Fiscal/Trabalhista/FGTS e manifesta\\u00e7\\u00f5es t\\u00e9cnicas).",
+      "2. Coer\\u00eancia do objeto e especifica\\u00e7\\u00f5es (marca, modelo, quantidade, descri\\u00e7\\u00e3o, prospecto t\\u00e9cnico, garantia, erratas e carta de corre\\u00e7\\u00e3o).",
+      "3. Execu\\u00e7\\u00e3o e prazos (entregas, pedidos de dila\\u00e7\\u00e3o, justificativas e vig\\u00eancia).",
+      "4. Conformidade financeira e fiscal (valores, CNPJ, reten\\u00e7\\u00f5es IRRF/INSS/ISS ou Simples Nacional, validade das certid\\u00f5es e documentos sem texto/OCR).",
+      "5. Ressalvas e pend\\u00eancias registradas em despachos, pareceres t\\u00e9cnicos ou recebimentos sem saneamento comprovado.",
+      "",
+      "Regras estritas: baseie-se exclusivamente no .txt, cite sempre Doc. X, t\\u00edtulo e ID SEI, e responda SOMENTE com um JSON v\\u00e1lido no formato:",
+      "{",
+      '  "resumoAnalise": "S\\u00edntese objetiva em 2 a 4 linhas.",',
+      '  "achadosIA": [',
+      "    {",
+      '      "id": "IA-01",',
+      '      "sev": "CRIT",',
+      '      "label": "IA - Categoria",',
+      '      "titulo": "T\\u00edtulo curto da inconsist\\u00eancia",',
+      '      "desc": "Explica\\u00e7\\u00e3o t\\u00e9cnica comparando os documentos.",',
+      '      "docs": "Conferir no SEI:",',
+      '      "docsLista": ["Doc. X - T\\u00edtulo | ID SEI: 00000000"],',
+      '      "diligencia": "Reda\\u00e7\\u00e3o formal do item para minuta de dilig\\u00eancia."',
+      "    }",
+      "  ],",
+      '  "itensConformesIA": [',
+      '    { "titulo": "Ponto validado", "detalhe": "Documentos e evid\\u00eancias." }',
+      "  ]",
+      "}"
+    ].join("\\n");
+
+    function showToast(msg) {
+      const toast = document.getElementById("toast");
+      toast.textContent = msg;
+      toast.style.display = "block";
+      setTimeout(() => { toast.style.display = "none"; }, 2400);
+    }
+
+    function getMergedFindings() {
+      const base = (BASE_AUDIT_DATA.findings || []).map(f => ({ ...f, origem: f.origem || "SCRIPT" }));
+      const ia = (aiData?.achadosIA || []).map((f, idx) => ({
+        id: f.id || ("IA-" + String(idx + 1).padStart(2, "0")),
+        sev: (f.sev === "CRIT" || f.sev === "WARN") ? f.sev : "WARN",
+        origem: "IA",
+        label: f.label || "IA - Pente-Fino",
+        titulo: f.titulo || "Apontamento da IA",
+        desc: f.desc || "",
+        docs: f.docs || "Conferir no SEI:",
+        docsLista: Array.isArray(f.docsLista) ? f.docsLista : [],
+        diligencia: f.diligencia || f.titulo || ""
+      }));
+      return [...ia, ...base];
+    }
+
+    function getMergedOkItems() {
+      const base = (BASE_AUDIT_DATA.okItems || []).map(o => ({ ...o, origem: "SCRIPT" }));
+      const ia = (aiData?.itensConformesIA || []).map(o => ({ ...o, origem: "IA" }));
+      return [...ia, ...base];
+    }
 
     function getItemState(id) {
       if (!state[id]) state[id] = { checked: false, diligencia: true };
@@ -843,16 +978,31 @@
       btn.classList.add("active");
       renderFindings();
     }
+
+    function renderAISummary() {
+      const card = document.getElementById("aiSummaryCard");
+      const txt = document.getElementById("aiSummaryText");
+      if (aiData && aiData.resumoAnalise) {
+        txt.textContent = aiData.resumoAnalise;
+        card.style.display = "block";
+      } else {
+        card.style.display = "none";
+      }
+    }
+
     function renderKPIs() {
-      const critCount = AUDIT_DATA.findings.filter(f => f.sev === "CRIT").length;
-      const warnCount = AUDIT_DATA.findings.filter(f => f.sev === "WARN").length;
-      const checkedCount = AUDIT_DATA.findings.filter(f => getItemState(f.id).checked).length;
+      const allFindings = getMergedFindings();
+      const allOk = getMergedOkItems();
+      const critCount = allFindings.filter(f => f.sev === "CRIT").length;
+      const warnCount = allFindings.filter(f => f.sev === "WARN").length;
+      const iaCount = allFindings.filter(f => f.origem === "IA").length;
+      const checkedCount = allFindings.filter(f => getItemState(f.id).checked).length;
 
       document.getElementById("kpis").innerHTML = \`
         <div class="kpi">
           <div class="kpi-label">Documentos na \u00c1rvore</div>
-          <div class="kpi-val">\${AUDIT_DATA.docsTotal}</div>
-          <div class="kpi-sub">\${AUDIT_DATA.docsSemTexto} sem texto/OCR completo</div>
+          <div class="kpi-val">\${BASE_AUDIT_DATA.docsTotal}</div>
+          <div class="kpi-sub">\${BASE_AUDIT_DATA.docsSemTexto} sem texto/OCR completo</div>
         </div>
         <div class="kpi">
           <div class="kpi-label">Alertas Cr\u00edticos</div>
@@ -865,24 +1015,32 @@
           <div class="kpi-sub">Diverg\u00eancias ou erros materiais</div>
         </div>
         <div class="kpi">
+          <div class="kpi-label">Achados Pente-Fino IA</div>
+          <div class="kpi-val c-ai">\${iaCount}</div>
+          <div class="kpi-sub">\${iaCount ? "An\u00e1lise sem\u00e2ntica integrada" : "Clique em Importar Pente-Fino"}</div>
+        </div>
+        <div class="kpi">
           <div class="kpi-label">Itens Conformes</div>
-          <div class="kpi-val c-ok">\${AUDIT_DATA.okItems.length}</div>
-          <div class="kpi-sub">Valida\u00e7\u00f5es preliminares OK</div>
+          <div class="kpi-val c-ok">\${allOk.length}</div>
+          <div class="kpi-sub">Valida\u00e7\u00f5es OK (Script + IA)</div>
         </div>
         <div class="kpi">
           <div class="kpi-label">Conferidos pelo Analista</div>
-          <div class="kpi-val c-ok">\${checkedCount} / \${AUDIT_DATA.findings.length}</div>
+          <div class="kpi-val c-ok">\${checkedCount} / \${allFindings.length}</div>
           <div class="kpi-sub">Checklist interativo</div>
         </div>
       \`;
     }
+
     function renderFindings() {
       const q = document.getElementById("searchInput").value.trim().toLowerCase();
       const list = document.getElementById("findingsList");
-      const filtered = AUDIT_DATA.findings.filter(f => {
+      const allFindings = getMergedFindings();
+      const filtered = allFindings.filter(f => {
         const s = getItemState(f.id);
         if (currentFilter === "CRIT" && f.sev !== "CRIT") return false;
         if (currentFilter === "WARN" && f.sev !== "WARN") return false;
+        if (currentFilter === "IA" && f.origem !== "IA") return false;
         if (currentFilter === "PEND" && s.checked) return false;
         if (!q) return true;
         const extraDocs = (f.docsLista || []).join(" ");
@@ -897,19 +1055,23 @@
       list.innerHTML = filtered.map(f => {
         const s = getItemState(f.id);
         const badgeClass = f.sev === "CRIT" ? "b-crit" : "b-warn";
+        const aiBadge = f.origem === "IA" ? '<span class="badge b-ai">Pente-Fino IA</span>' : "";
         const listaHtml = (f.docsLista && f.docsLista.length)
-          ? \`<ul class="doc-lines">\${f.docsLista.map(line => \`<li>\${line}</li>\`).join("")}</ul>\`
+          ? \`<ul class="doc-lines">\${f.docsLista.map(line => \`<li>\${escHtmlHtml(line)}</li>\`).join("")}</ul>\`
           : "";
         return \`
-          <div class="finding">
+          <div class="finding \${f.origem === "IA" ? "is-ai" : ""}">
             <div class="finding-top">
-              <span class="badge \${badgeClass}">\${f.label}</span>
-              <span style="font-size:12px;color:var(--muted);">\${f.id}</span>
+              <div class="badges-left">
+                \${aiBadge}
+                <span class="badge \${badgeClass}">\${escHtmlHtml(f.label)}</span>
+              </div>
+              <span style="font-size:12px;color:var(--muted);">\${escHtmlHtml(f.id)}</span>
             </div>
-            <div class="finding-title">\${f.titulo}</div>
-            <div class="finding-desc">\${f.desc}</div>
+            <div class="finding-title">\${escHtmlHtml(f.titulo)}</div>
+            <div class="finding-desc">\${escHtmlHtml(f.desc)}</div>
             <div class="docs-ref">
-              <div class="docs-ref-title">\${f.docs}</div>
+              <div class="docs-ref-title">\${escHtmlHtml(f.docs)}</div>
               \${listaHtml}
             </div>
             <div class="check-group">
@@ -920,16 +1082,27 @@
         \`;
       }).join("");
     }
+
+    function escHtmlHtml(s) {
+      return String(s ?? "")
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;")
+        .replace(/"/g, "&quot;");
+    }
+
     function renderOkList() {
-      document.getElementById("okList").innerHTML = AUDIT_DATA.okItems.map(o => \`
-        <div class="ok-item">
-          <strong>\${o.titulo}</strong>
-          <span>\${o.detalhe}</span>
+      const allOk = getMergedOkItems();
+      document.getElementById("okList").innerHTML = allOk.map(o => \`
+        <div class="ok-item \${o.origem === "IA" ? "is-ai" : ""}">
+          <strong>\${o.origem === "IA" ? "[IA] " : ""}\${escHtmlHtml(o.titulo)}</strong>
+          <span>\${escHtmlHtml(o.detalhe)}</span>
         </div>
       \`).join("");
     }
+
     function renderItemsTable() {
-      if (!AUDIT_DATA.items || !AUDIT_DATA.items.length) return;
+      if (!BASE_AUDIT_DATA.items || !BASE_AUDIT_DATA.items.length) return;
       document.getElementById("itemsCard").style.display = "block";
       document.getElementById("itemsTable").innerHTML = \`
         <thead>
@@ -939,7 +1112,7 @@
           </tr>
         </thead>
         <tbody>
-          \${AUDIT_DATA.items.map(r => \`
+          \${BASE_AUDIT_DATA.items.map(r => \`
             <tr>
               <td><strong>\${r.item}</strong></td>
               <td><strong>\${r.placa}</strong></td>
@@ -952,6 +1125,7 @@
         </tbody>
       \`;
     }
+
     function renderDocsTable() {
       document.getElementById("docsTable").innerHTML = \`
         <thead>
@@ -961,49 +1135,112 @@
           </tr>
         </thead>
         <tbody>
-          \${AUDIT_DATA.documentos.map(d => \`
+          \${BASE_AUDIT_DATA.documentos.map(d => \`
             <tr>
               <td>\${d.n}</td>
-              <td>\${d.titulo}</td>
-              <td><strong>\${d.idDocumento}</strong></td>
-              <td>\${d.tipo}</td>
-              <td class="\${d.alerta ? "cell-warn" : ""}">\${d.status}</td>
+              <td>\${escHtmlHtml(d.titulo)}</td>
+              <td><strong>\${escHtmlHtml(d.idDocumento)}</strong></td>
+              <td>\${escHtmlHtml(d.tipo)}</td>
+              <td class="\${d.alerta ? "cell-warn" : ""}">\${escHtmlHtml(d.status)}</td>
               <td>\${d.chars.toLocaleString("pt-BR")}</td>
-              <td>\${d.baixado}</td>
+              <td>\${escHtmlHtml(d.baixado)}</td>
             </tr>
           \`).join("")}
         </tbody>
       \`;
     }
+
     function gerarMinuta() {
-      const selecionados = AUDIT_DATA.findings.filter(f => getItemState(f.id).diligencia);
+      const selecionados = getMergedFindings().filter(f => getItemState(f.id).diligencia);
       const linhas = selecionados.length
         ? selecionados.map((f, idx) => \`\${idx + 1}. \${f.diligencia}\`)
         : ["Nenhum apontamento selecionado para dilig\u00eancia."];
       document.getElementById("draftText").value = [
-        \`PR\u00c9-CONFORMIDADE / DILIG\u00caNCIA - PROCESSO SEI n\u00ba \${AUDIT_DATA.processo}\`,
-        \`Contrato: \${AUDIT_DATA.contrato} | Contratada: \${AUDIT_DATA.contratada} | Objeto: \${AUDIT_DATA.objetoResumo}\`,
+        \`PR\u00c9-CONFORMIDADE / DILIG\u00caNCIA - PROCESSO SEI n\u00ba \${BASE_AUDIT_DATA.processo}\`,
+        \`Contrato: \${BASE_AUDIT_DATA.contrato} | Contratada: \${BASE_AUDIT_DATA.contratada} | Objeto: \${BASE_AUDIT_DATA.objetoResumo}\`,
         "",
         "Ap\u00f3s an\u00e1lise documental preliminar dos autos, solicitam-se os seguintes esclarecimentos e/ou saneamento:",
         "",
         ...linhas
       ].join("\\n");
     }
+
     function copiarMinuta() {
       const ta = document.getElementById("draftText");
       ta.select();
       navigator.clipboard.writeText(ta.value);
-      const toast = document.getElementById("toast");
-      toast.style.display = "block";
-      setTimeout(() => { toast.style.display = "none"; }, 2200);
+      showToast("Minuta copiada para a \u00e1rea de transfer\u00eancia!");
     }
 
-    renderKPIs();
-    renderFindings();
-    renderOkList();
-    renderItemsTable();
-    renderDocsTable();
-    gerarMinuta();
+    function copiarPromptIA() {
+      navigator.clipboard.writeText(PROMPT_AUDITORIA);
+      showToast("Prompt de auditoria copiado! Cole junto com o .txt na IA.");
+    }
+
+    function abrirModalIA() {
+      document.getElementById("jsonInputIA").value = aiData ? JSON.stringify(aiData, null, 2) : "";
+      document.getElementById("modalIA").style.display = "flex";
+    }
+
+    function fecharModalIA() {
+      document.getElementById("modalIA").style.display = "none";
+    }
+
+    function lerArquivoIA(ev) {
+      const file = ev.target.files?.[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = e => {
+        document.getElementById("jsonInputIA").value = String(e.target?.result || "");
+      };
+      reader.readAsText(file, "utf-8");
+    }
+
+    function aplicarJsonIA() {
+      const raw = document.getElementById("jsonInputIA").value.trim();
+      if (!raw) {
+        alert("Cole o JSON retornado pela IA antes de integrar.");
+        return;
+      }
+      try {
+        const limpo = raw
+          .replace(/^\\s*\`\`\`(?:json)?\\s*/i, "")
+          .replace(/\\s*\`\`\`\\s*$/i, "")
+          .trim();
+        const parsed = JSON.parse(limpo);
+        if (!parsed || typeof parsed !== "object") throw new Error("JSON inv\u00e1lido");
+        aiData = {
+          resumoAnalise: parsed.resumoAnalise || "",
+          achadosIA: Array.isArray(parsed.achadosIA) ? parsed.achadosIA : [],
+          itensConformesIA: Array.isArray(parsed.itensConformesIA) ? parsed.itensConformesIA : []
+        };
+        localStorage.setItem(AI_STORAGE_KEY, JSON.stringify(aiData));
+        fecharModalIA();
+        renderAll();
+        showToast(\`Pente-fino integrado (\${aiData.achadosIA.length} achados da IA)!\`);
+      } catch (err) {
+        alert("N\u00e3o foi poss\u00edvel ler o JSON. Verifique se o bloco est\u00e1 completo e v\\u00e1lido.\\nDetalhe: " + err.message);
+      }
+    }
+
+    function limparDadosIA() {
+      aiData = null;
+      localStorage.removeItem(AI_STORAGE_KEY);
+      renderAll();
+      showToast("Dados da IA removidos deste painel.");
+    }
+
+    function renderAll() {
+      renderAISummary();
+      renderKPIs();
+      renderFindings();
+      renderOkList();
+      renderItemsTable();
+      renderDocsTable();
+      gerarMinuta();
+    }
+
+    renderAll();
   <\/script>
 </body>
 </html>`;
