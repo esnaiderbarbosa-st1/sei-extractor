@@ -1,0 +1,1173 @@
+// SEI EXTRACTOR & PRÉ-CONFORMIDADE v5.2 — SEI-AC
+// Cole o bloco inteiro no Console da página do processo SEI.
+// Requer sessão autenticada no SEI. Não envia dados a servidor externo.
+// Bibliotecas públicas: PDF.js 3.11.174 e JSZip 3.10.1 (carregadas sob demanda).
+
+(async () => {
+  "use strict";
+
+  const VERSION = "5.2";
+  const CFG = {
+    timeoutDocumento: 6500,
+    intervaloLeitura: 250,
+    estabilidade: 2,
+    // "somente_sem_texto" (recomendado) | "tudo" | "nenhum"
+    modoDownloadBinarios: "somente_sem_texto",
+    exportarTxt: true,
+    exportarJson: true,
+    exportarDashboardHtml: true,
+    pdfjs: "https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js",
+    pdfWorker: "https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js",
+    jszip: "https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"
+  };
+
+  const log = (...x) => console.log(`[SEI Extractor v${VERSION}]`, ...x);
+  const sleep = ms => new Promise(r => setTimeout(r, ms));
+  const clean = s => (s || "").replace(/\u00a0/g, " ").replace(/[ \t]+\n/g, "\n")
+    .replace(/\n{3,}/g, "\n\n").trim();
+  const safeName = s => (s || "documento").replace(/[\\/:*?"<>|]+/g, "_")
+    .replace(/\s+/g, "_").slice(0, 100);
+  const escHtml = s => String(s ?? "")
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;");
+
+  const loadScript = (src, test) => new Promise((resolve, reject) => {
+    if (test()) return resolve();
+
+    const old = [...document.scripts].find(x => x.src === src);
+    if (old) {
+      old.addEventListener("load", resolve, { once: true });
+      old.addEventListener("error", () => reject(new Error("Falha ao carregar " + src)), { once: true });
+      return;
+    }
+
+    const s = document.createElement("script");
+    s.src = src;
+    s.onload = resolve;
+    s.onerror = () => reject(new Error("Falha ao carregar " + src));
+    document.head.appendChild(s);
+  });
+
+  const rootTree = document.querySelector("#ifrArvore");
+  const outer = document.querySelector("#ifrConteudoVisualizacao");
+  const treeDoc = rootTree?.contentDocument;
+
+  if (!treeDoc || !outer) {
+    console.error("Não encontrei #ifrArvore ou #ifrConteudoVisualizacao. Abra a tela do processo e execute novamente.");
+    return;
+  }
+
+  const processoNumero = (() => {
+    const el = treeDoc.querySelector('a[href*="procedimento_trabalhar"], .infraArvoreNoSelecionado, span[id^="span"]');
+    const txt = clean(treeDoc.body?.innerText || "");
+    const m = txt.match(/\b\d{4}\.\d{6}\.\d{5}\/\d{4}-\d{2}\b/);
+    return m ? m[0] : (clean(el?.textContent || "").match(/\d[\d./-]+/)?.[0] || "Processo SEI");
+  })();
+
+  const getLinks = () => [...treeDoc.querySelectorAll("a")].filter(a => {
+    const href = a.getAttribute("href") || "";
+    const title = clean(a.innerText || a.textContent);
+    return title && href.includes("arvore_visualizar") && /id_documento=/.test(href);
+  });
+
+  const parseIds = href => {
+    const u = new URL(href, location.href);
+    return {
+      idDocumento: u.searchParams.get("id_documento") || "",
+      idAnexo: u.searchParams.get("id_anexo") || ""
+    };
+  };
+
+  const readFrame = () => {
+    try {
+      const od = outer.contentDocument || outer.contentWindow?.document;
+      const frame = od?.querySelector("#ifrVisualizacao, iframe");
+      const src = frame?.src || frame?.getAttribute("src") || "";
+
+      let doc = null;
+      try {
+        doc = frame?.contentDocument || frame?.contentWindow?.document;
+      } catch (_) {}
+
+      const txt = clean(doc?.body?.innerText || doc?.body?.textContent || "");
+      const links = doc ? [...doc.querySelectorAll("a")].map(a => ({
+        text: clean(a.innerText || a.textContent),
+        href: a.href || a.getAttribute("href") || ""
+      })) : [];
+
+      return { src, txt, links, blocked: false };
+    } catch (e) {
+      return { src: "", txt: "", links: [], blocked: true };
+    }
+  };
+
+  const waitChange = async before => {
+    const start = Date.now();
+    let last = null;
+    let stable = 0;
+    let latest = readFrame();
+
+    while (Date.now() - start < CFG.timeoutDocumento) {
+      await sleep(CFG.intervaloLeitura);
+      latest = readFrame();
+
+      const changed = (latest.src && latest.src !== before.src) ||
+        (latest.txt.length > 20 && latest.txt !== before.txt);
+
+      if (changed) {
+        if (last && latest.src === last.src && latest.txt === last.txt) {
+          stable++;
+        } else {
+          stable = 0;
+        }
+        last = { src: latest.src, txt: latest.txt };
+        if (stable >= CFG.estabilidade) return latest;
+      }
+    }
+
+    return latest;
+  };
+
+  const getAttachmentUrl = (clickedAnchor, href, links) => {
+    const all = [href, ...links.map(x => x.href)];
+    let node = clickedAnchor;
+
+    for (let depth = 0; node && depth < 6; depth++, node = node.parentElement) {
+      if (node.querySelectorAll) {
+        for (const el of node.querySelectorAll(
+          'a.ancoraVisualizacaoArvore, a[href*="documento_download_anexo"]'
+        )) {
+          all.push(el.href || el.getAttribute("href") || "");
+        }
+      }
+    }
+
+    for (const raw of all) {
+      if (!raw) continue;
+      try {
+        const u = new URL(raw, location.href);
+        if (/documento_download_anexo/i.test(u.href) && u.searchParams.get("id_anexo")) {
+          return u.href;
+        }
+        if (u.searchParams.get("id_anexo") && /download|anexo/i.test(u.href)) {
+          return u.href;
+        }
+      } catch (_) {}
+    }
+
+    return "";
+  };
+
+  const getMime = (buf, header) => {
+    const b = new Uint8Array(buf);
+    if (b[0] === 0x25 && b[1] === 0x50 && b[2] === 0x44 && b[3] === 0x46) return "application/pdf";
+    if (b[0] === 0x50 && b[1] === 0x4b) return "application/zip";
+    if (b[0] === 0xff && b[1] === 0xd8 && b[2] === 0xff) return "image/jpeg";
+    if (b[0] === 0x89 && b[1] === 0x50 && b[2] === 0x4e && b[3] === 0x47) return "image/png";
+    if (b[0] === 0x47 && b[1] === 0x49 && b[2] === 0x46) return "image/gif";
+    if (b[0] === 0x52 && b[1] === 0x49 && b[2] === 0x46 && b[3] === 0x46) return "image/webp";
+    return (header || "").split(";")[0].trim().toLowerCase() || "application/octet-stream";
+  };
+
+  const extFor = mime => ({
+    "application/pdf": "pdf",
+    "application/zip": "zip",
+    "application/vnd.openxmlformats-officedocument.wordprocessingml.document": "docx",
+    "image/jpeg": "jpg",
+    "image/png": "png",
+    "image/gif": "gif",
+    "image/webp": "webp"
+  }[mime] || "bin");
+
+  const downloadBlob = (blob, name) => {
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = name;
+    a.style.display = "none";
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 60000);
+  };
+
+  const deveBaixarBinario = ({ precisaLerAnexo, semTextoExtraido, erro }) => {
+    if (CFG.modoDownloadBinarios === "nenhum") return false;
+    if (CFG.modoDownloadBinarios === "tudo") return true;
+    return Boolean(precisaLerAnexo || semTextoExtraido || erro);
+  };
+
+  const getZip = async () => {
+    await loadScript(CFG.jszip, () => !!window.JSZip);
+    return window.JSZip;
+  };
+
+  const getPdf = async () => {
+    await loadScript(CFG.pdfjs, () => !!window.pdfjsLib);
+    window.pdfjsLib.GlobalWorkerOptions.workerSrc = CFG.pdfWorker;
+    return window.pdfjsLib;
+  };
+
+  const extractDocx = async buf => {
+    const JSZip = await getZip();
+    const zip = await JSZip.loadAsync(buf);
+    const xmlFile = zip.file("word/document.xml");
+    if (!xmlFile) throw new Error("DOCX sem word/document.xml");
+
+    const xml = await xmlFile.async("text");
+    const xmlDoc = new DOMParser().parseFromString(xml, "application/xml");
+    if (xmlDoc.querySelector("parsererror")) throw new Error("XML DOCX inválido");
+
+    const paragraphs = [...xmlDoc.getElementsByTagName("w:p")].map(p =>
+      [...p.getElementsByTagName("w:t")].map(t => t.textContent || "").join("")
+    ).filter(Boolean);
+
+    const tables = [...xmlDoc.getElementsByTagName("w:tbl")].map(tbl =>
+      [...tbl.getElementsByTagName("w:tr")].map(tr =>
+        [...tr.getElementsByTagName("w:tc")].map(tc =>
+          [...tc.getElementsByTagName("w:p")].map(p =>
+            [...p.getElementsByTagName("w:t")].map(t => t.textContent || "").join("")
+          ).join(" ")
+        ).join(" | ")
+      ).join("\n")
+    );
+
+    const extra = [];
+    for (const path of [
+      "word/header1.xml", "word/header2.xml", "word/footer1.xml",
+      "word/footer2.xml", "word/footnotes.xml", "word/endnotes.xml"
+    ]) {
+      const f = zip.file(path);
+      if (f) {
+        const d = new DOMParser().parseFromString(await f.async("text"), "application/xml");
+        const t = [...d.getElementsByTagName("w:t")].map(x => x.textContent || "").join(" ");
+        if (clean(t)) extra.push(`[${path}]\n${clean(t)}`);
+      }
+    }
+
+    return clean([...paragraphs, ...tables, ...extra].join("\n"));
+  };
+
+  const extractPdf = async buf => {
+    const pdfjs = await getPdf();
+    const pdf = await pdfjs.getDocument({ data: new Uint8Array(buf) }).promise;
+    const pages = [];
+    const empty = [];
+
+    for (let p = 1; p <= pdf.numPages; p++) {
+      const page = await pdf.getPage(p);
+      const content = await page.getTextContent();
+      const text = clean(content.items.map(i => i.str || "").join(" "));
+      if (text) {
+        pages.push(`--- Página ${p} ---\n${text}`);
+      } else {
+        empty.push(p);
+        pages.push(`--- Página ${p} ---\n[Sem texto extraível; possível página digitalizada/imagem]`);
+      }
+    }
+
+    return { text: pages.join("\n\n"), pages: pdf.numPages, emptyPages: empty };
+  };
+
+  const downloadName = (doc, ext) =>
+    `${String(doc.n).padStart(3, "0")}_${safeName(doc.idDocumento || doc.idAnexo || "sem_id")}_${safeName(doc.titulo)}.${ext}`;
+
+  const analisarPreConformidade = (docs, procNum) => {
+    const findings = [];
+    const okItems = [];
+    let seq = 1;
+    const nextId = () => `F-${String(seq++).padStart(2, "0")}`;
+
+    const fullCorpus = docs.map(d => `[DOC ${d.n} | ${d.titulo} | ID ${d.idDocumento}]\n${d.texto}`).join("\n\n");
+
+    const contratoMatch = fullCorpus.match(/Contrato(?:\s+Administrativo)?\s*n[º°o.]*\s*([\d./-]+)/i);
+    const cnpjMatch = fullCorpus.match(/\b\d{2}\.\d{3}\.\d{3}\/\d{4}-\d{2}\b/);
+    const contratadaMatch = fullCorpus.match(/(?:Contratada|Empresa|Favorecido|Raz[ãa]o Social)[:\s-]+([A-ZÀ-Ú0-9 .,&-]{5,70}(?:Ltda\.?|S\.?A\.?|ME|EPP|EIRELI))/i);
+
+    const parseMoeda = s => parseFloat(s.replace(/\./g, "").replace(",", "."));
+    const candidatosContrato = [...fullCorpus.matchAll(/(?:valor\s+(?:total|global|do\s+contrato|contratual)|total\s+(?:geral|da\s+nota|das\s+notas))[^\nR$]{0,50}R\$\s*([\d.]+,\d{2})/gi)]
+      .map(m => ({ raw: `R$ ${m[1]}`, val: parseMoeda(m[1]) }))
+      .filter(x => !isNaN(x.val) && x.val > 0 && x.val < 50000000);
+
+    const todosValores = [...fullCorpus.matchAll(/R\$\s*([\d.]+,\d{2})/g)]
+      .map(m => ({ raw: m[0], val: parseMoeda(m[1]) }))
+      .filter(x => !isNaN(x.val) && x.val > 0);
+
+    const valorRef = candidatosContrato.length
+      ? candidatosContrato.sort((a, b) => b.val - a.val)[0].raw
+      : (todosValores.sort((a, b) => b.val - a.val)[0]?.raw || "Não identificado");
+
+    const matchDoc = (d, rxTitulo, rxCabecalho) => {
+      const cab = (d.texto || "").slice(0, 450);
+      return rxTitulo.test(d.titulo || "") || (rxCabecalho ? rxCabecalho.test(cab) : false);
+    };
+
+    const docsContrato = docs.filter(d => matchDoc(d, /\bcontrato\b|extrato de contrato|ades[ãa]o/i, /^contrato\s+n[º°o.]/im));
+    const docsEmpenho = docs.filter(d => matchDoc(d, /nota de empenho|\bempenho\b/i, /nota\s+de\s+empenho/i));
+    const docsNfe = docs.filter(d => matchDoc(d, /nota fiscal|\bnf-?e\b|\bdanfe\b/i, /danfe|documento\s+auxiliar\s+da\s+nota\s+fiscal/i));
+    const docsTrp = docs.filter(d => matchDoc(d, /recebimento provis[óo]rio|\btrp\b/i, /termo\s+de\s+recebimento\s+provis[óo]rio/i));
+    const docsTrd = docs.filter(d => matchDoc(d, /recebimento definitivo|\btrd\b/i, /termo\s+de\s+recebimento\s+definitivo/i));
+    const docsFisc = docs.filter(d => matchDoc(d, /relat[óo]rio de fiscaliza[çc][ãa]o|fiscaliza[çc][ãa]o|portaria/i, /relat[óo]rio\s+de\s+fiscaliza[çc][ãa]o|portaria\s+n[º°o.]/i));
+    const docsCert = docs.filter(d => matchDoc(d, /certid[ãa]o|fgts|trabalhista|fazenda|regularidade/i, /certid[ãa]o\s+(negativa|positiva)/i));
+
+    const docsSemLeitura = docs.filter(d => !d.texto || d.texto.trim().length < 25 || d.status === "ERRO" || (d.paginasSemTexto?.length > 0));
+    if (docsSemLeitura.length) {
+      findings.push({
+        id: nextId(),
+        sev: "CRIT",
+        label: "Crítico • Integridade da Leitura",
+        titulo: `${docsSemLeitura.length} documento(s) sem texto extraível, com imagem/OCR pendente ou falha`,
+        desc: "Estes documentos não puderam ser lidos integralmente pelo extrator automático e exigem conferência visual direta no SEI.",
+        docs: "Conferir no SEI os documentos listados abaixo:",
+        docsLista: docsSemLeitura.map(d =>
+          `Doc. ${d.n} — ${d.titulo} | ID SEI: ${d.idDocumento || "sem ID"} | Status: ${d.status}`
+        ),
+        diligencia: `Realizar conferência visual direta nos autos dos documentos sem texto extraído/OCR (${docsSemLeitura.map(d => `${d.titulo} - ID ${d.idDocumento}`).join(", ")}).`
+      });
+    } else {
+      okItems.push({
+        titulo: "100% dos documentos extraídos com texto legível",
+        detalhe: `Todos os ${docs.length} documentos da árvore tiveram texto extraído sem páginas em branco ou anexos ilegíveis.`
+      });
+    }
+
+    const pecasEssenciais = [
+      { nome: "Contrato / Extrato / Adesão", lista: docsContrato, critico: true },
+      { nome: "Nota de Empenho", lista: docsEmpenho, critico: true },
+      { nome: "Nota Fiscal / DANFE", lista: docsNfe, critico: true },
+      { nome: "Termo de Recebimento Provisório (TRP)", lista: docsTrp, critico: false },
+      { nome: "Termo de Recebimento Definitivo (TRD)", lista: docsTrd, critico: true },
+      { nome: "Relatório / Portaria de Fiscalização", lista: docsFisc, critico: false },
+      { nome: "Certidões de Regularidade", lista: docsCert, critico: false }
+    ];
+
+    const faltantes = pecasEssenciais.filter(p => p.lista.length === 0);
+    const presentes = pecasEssenciais.filter(p => p.lista.length > 0);
+
+    if (presentes.length) {
+      okItems.push({
+        titulo: `Peças-chave identificadas (${presentes.length}/${pecasEssenciais.length})`,
+        detalhe: presentes.map(p => `${p.nome}: ${p.lista.map(d => `Doc. ${d.n}`).join(", ")}`).join(" • ")
+      });
+    }
+
+    if (faltantes.length) {
+      findings.push({
+        id: nextId(),
+        sev: faltantes.some(f => f.critico) ? "CRIT" : "WARN",
+        label: "Instrução • Peças Faltantes",
+        titulo: `Peça(s) não localizada(s) por título/cabeçalho: ${faltantes.map(f => f.nome).join(", ")}`,
+        desc: "Verifique se esses documentos constam dentro de anexos PDF sem OCR, com nomenclatura diferente ou em processo vinculado.",
+        docs: "Conferir na árvore do processo SEI e nos documentos sem texto/OCR.",
+        docsLista: [],
+        diligencia: `Verificar a juntada ou vinculação aos autos de: ${faltantes.map(f => f.nome).join("; ")}.`
+      });
+    }
+
+    const rxRessalva = /(sem funcionamento|defeito|avaria|inoperante|pendente de reparo|pend[êe]ncia|ressalva|diverg[êe]ncia|n[ãa]o funciona)/i;
+    const trpComRessalva = docsTrp.filter(d => rxRessalva.test(d.texto));
+    const trdSemRessalva = docsTrd.filter(d => /sem ocorr[êe]ncias|satisfat[óo]ri|sem ressalva|recebimento definitivo/i.test(d.texto) && !rxRessalva.test(d.texto));
+
+    if (trpComRessalva.length && trdSemRessalva.length) {
+      const trechos = trpComRessalva.map(d => {
+        const m = d.texto.match(new RegExp(`.{0,80}${rxRessalva.source}.{0,100}`, "i"));
+        return `Doc. ${d.n} (${d.idDocumento}): "${clean(m?.[0] || "")}"`;
+      }).join(" | ");
+
+      findings.push({
+        id: nextId(),
+        sev: "CRIT",
+        label: "Crítico • Recebimento",
+        titulo: "Ocorrência/ressalva no Recebimento Provisório sem comprovação de reparo no Definitivo",
+        desc: `O TRP registrou ressalva (${trechos}), enquanto o TRD/Fiscalização atestou recebimento definitivo sem juntar comprovação do saneamento.`,
+        docs: "Abrir no SEI:",
+        docsLista: [...trpComRessalva, ...trdSemRessalva].map(d =>
+          `Doc. ${d.n} — ${d.titulo} | ID SEI: ${d.idDocumento || "sem ID"}`
+        ),
+        diligencia: "Comprovar documentalmente o reparo/saneamento das ocorrências apontadas no Recebimento Provisório antes do atesto definitivo e pagamento."
+      });
+    }
+
+    const placasSet = new Set([...fullCorpus.matchAll(/\b([A-Z]{3}-?\d[A-Z0-9]\d{2})\b/g)].map(m => m[1].replace("-", "")));
+    const chassisAll = [...fullCorpus.matchAll(/\b(9[A-Z0-9]{15,17})\b/g)].map(m => m[1]);
+    const chassisInvalidos = [...new Set(chassisAll.filter(c => c.length !== 17))];
+
+    if (chassisInvalidos.length) {
+      const docsChassi = docs.filter(d => chassisInvalidos.some(c => d.texto.includes(c)));
+      findings.push({
+        id: nextId(),
+        sev: "WARN",
+        label: "Divergência • Chassi",
+        titulo: `Chassi(s) fora do padrão de 17 caracteres (${chassisInvalidos.map(c => `${c} [${c.length}c]`).join(", ")})`,
+        desc: "Foram detectados códigos de chassi com quantidade de caracteres diferente de 17 no texto extraído.",
+        docs: "Abrir no SEI:",
+        docsLista: docsChassi.length
+          ? docsChassi.map(d => `Doc. ${d.n} — ${d.titulo} | ID SEI: ${d.idDocumento || "sem ID"}`)
+          : ["TRD, NF-e e CRLVs"],
+        diligencia: `Conferir e retificar as numerações de chassi com tamanho irregular (${chassisInvalidos.map(c => `${c} [${c.length} caracteres]`).join(", ")}) frente às NF-e e CRLVs.`
+      });
+    }
+
+    const anosEncontrados = [...new Set([...fullCorpus.matchAll(/\b(20\d{2}\s*\/\s*20\d{2})\b/g)].map(m => m[1].replace(/\s+/g, "")))];
+    if (anosEncontrados.length > 1) {
+      const docsAnos = docs.filter(d => anosEncontrados.some(a => d.texto.includes(a)));
+      findings.push({
+        id: nextId(),
+        sev: "WARN",
+        label: "Divergência • Ano-Modelo",
+        titulo: `Combinações distintas de Ano Fab/Mod nos autos: ${anosEncontrados.join(" vs. ")}`,
+        desc: "Há divergência de ano de fabricação/modelo entre os documentos extraídos.",
+        docs: "Abrir no SEI:",
+        docsLista: docsAnos.map(d => `Doc. ${d.n} — ${d.titulo} | ID SEI: ${d.idDocumento || "sem ID"}`),
+        diligencia: `Esclarecer e uniformizar o ano de fabricação/modelo (${anosEncontrados.join(" vs. ")}) entre os documentos do processo.`
+      });
+    }
+
+    const datasAnomalas = [...new Set([...fullCorpus.matchAll(/\b\d{2}\/\d{2}\/(?:20\d|\d{3})\b/g)].map(m => m[0]))];
+    if (datasAnomalas.length) {
+      const docsData = docs.filter(d => datasAnomalas.some(dt => d.texto.includes(dt)));
+      findings.push({
+        id: nextId(),
+        sev: "WARN",
+        label: "Erro Material • Datas",
+        titulo: `Data(s) com ano truncado/anômalo: ${datasAnomalas.join(", ")}`,
+        desc: "Foi encontrada data com ano incompleto no texto extraído.",
+        docs: "Abrir no SEI:",
+        docsLista: docsData.map(d => `Doc. ${d.n} — ${d.titulo} | ID SEI: ${d.idDocumento || "sem ID"}`),
+        diligencia: `Saneamento de erro material na grafia de data(s) (${datasAnomalas.join(", ")}) nos documentos indicados.`
+      });
+    }
+
+    const retencoes = [...fullCorpus.matchAll(/(?:IRPJ|IRRF|INSS|ISS|Reten[çc][ãa]o|Desconto)[^\n]{0,60}R\$\s*([\d.]+,\d{2})/gi)];
+    if (retencoes.length && docsNfe.length) {
+      okItems.push({
+        titulo: "Retenção tributária identificada nas NF-e / documentos",
+        detalhe: `${retencoes.length} referência(s) de retenção/desconto localizada(s); conferir retenções na liquidação.`
+      });
+    }
+
+    const items = [...placasSet].sort().map((placa, idx) => {
+      const docsPlaca = docs.filter(d => new RegExp(placa.slice(0, 3) + "-?" + placa.slice(3), "i").test(d.texto));
+      const contextoPlaca = docsPlaca.map(d => {
+        const i = d.texto.search(new RegExp(placa.slice(0, 3) + "-?" + placa.slice(3), "i"));
+        return i >= 0 ? d.texto.slice(Math.max(0, i - 180), i + 260) : "";
+      }).join(" ");
+
+      const chassisPlaca = [...new Set([...contextoPlaca.matchAll(/\b(9[A-Z0-9]{15,17})\b/g)].map(m => m[1]))];
+      const anosPlaca = [...new Set([...contextoPlaca.matchAll(/\b(20\d{2}\s*\/\s*20\d{2})\b/g)].map(m => m[1].replace(/\s+/g, "")))];
+
+      const chassisFormatados = chassisPlaca.length
+        ? chassisPlaca.map(c => c.length === 17 ? `${c} (17c OK)` : `${c} (${c.length}c INVÁLIDO)`).join(" | ")
+        : "Conferir no SEI";
+
+      const temChassiInvalido = chassisPlaca.some(c => c.length !== 17);
+      const temMultiChassi = chassisPlaca.length > 1;
+      const diffChassi = temChassiInvalido || temMultiChassi;
+      const diffAno = anosPlaca.length > 1;
+      const temRessalvaPlaca = rxRessalva.test(contextoPlaca);
+
+      const motivos = [];
+      if (temChassiInvalido) {
+        const inv = chassisPlaca.filter(c => c.length !== 17).map(c => `${c} tem ${c.length} dígitos (esperado 17)`).join("; ");
+        motivos.push(`Chassi inválido: ${inv}`);
+      }
+      if (temMultiChassi) {
+        motivos.push("Mais de um chassi associado ao mesmo contexto");
+      }
+      if (diffAno) {
+        motivos.push(`Ano-modelo divergente (${anosPlaca.join(" vs. ")})`);
+      }
+      if (temRessalvaPlaca) {
+        motivos.push("Ressalva/ocorrência textual próxima à placa");
+      }
+
+      return {
+        item: String(idx + 1).padStart(2, "0"),
+        placa,
+        chassis: chassisFormatados,
+        diffChassi,
+        anos: anosPlaca.join(" vs. ") || "Conferir",
+        diffAno,
+        docsRef: docsPlaca.map(d => `Doc.${d.n}`).join(", ") || "-",
+        obs: motivos.length ? motivos.join(" • ") : "OK na extração textual"
+      };
+    });
+
+    return {
+      processo: procNum,
+      contrato: contratoMatch ? contratoMatch[1] : "Não identificado",
+      contratada: contratadaMatch ? clean(contratadaMatch[1]) : (cnpjMatch ? `CNPJ ${cnpjMatch[0]}` : "Não identificada"),
+      valorRef,
+      docsTotal: docs.length,
+      docsSemTexto: docsSemLeitura.length,
+      okItems,
+      findings,
+      items,
+      documentos: docs.map(d => ({
+        n: d.n,
+        titulo: d.titulo,
+        idDocumento: d.idDocumento || "-",
+        tipo: d.tipo,
+        status: d.status,
+        chars: d.chars,
+        baixado: d.arquivoBaixado ? d.nomeArquivo : "não",
+        alerta: !d.texto || d.texto.length < 25 || d.status === "ERRO" || (d.paginasSemTexto?.length > 0)
+      }))
+    };
+  };
+
+  const buildDashboardHtml = auditData => `<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Pré-Conformidade SEI — ${escHtml(auditData.processo)}</title>
+  <style>
+    :root {
+      --bg: #0b0f17;
+      --surface: #121826;
+      --surface-2: #182032;
+      --border: #263148;
+      --text: #e6edf7;
+      --muted: #93a4be;
+      --accent: #38bdf8;
+      --ok: #22c55e;
+      --ok-bg: rgba(34, 197, 94, 0.12);
+      --warn: #f59e0b;
+      --warn-bg: rgba(245, 158, 11, 0.14);
+      --crit: #ef4444;
+      --crit-bg: rgba(239, 68, 68, 0.16);
+      --info-bg: rgba(56, 189, 248, 0.12);
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: Inter, system-ui, -apple-system, Segoe UI, Roboto, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.5;
+      padding: 24px;
+    }
+    .container { max-width: 1380px; margin: 0 auto; }
+    header {
+      display: flex; flex-wrap: wrap; justify-content: space-between;
+      align-items: flex-start; gap: 16px;
+      background: var(--surface); border: 1px solid var(--border);
+      border-radius: 14px; padding: 20px 24px; margin-bottom: 20px;
+    }
+    .eyebrow {
+      font-size: 12px; letter-spacing: 0.08em; text-transform: uppercase;
+      color: var(--accent); font-weight: 700; margin-bottom: 6px;
+    }
+    h1 { font-size: 20px; font-weight: 700; margin-bottom: 6px; }
+    .meta { display: flex; flex-wrap: wrap; gap: 14px; font-size: 13px; color: var(--muted); }
+    .meta span strong { color: var(--text); font-weight: 600; }
+    .header-actions { display: flex; flex-wrap: wrap; gap: 10px; }
+    button {
+      background: var(--surface-2); color: var(--text);
+      border: 1px solid var(--border); border-radius: 8px;
+      padding: 9px 14px; font-size: 13px; font-weight: 600;
+      cursor: pointer; transition: 0.15s ease;
+    }
+    button:hover { border-color: var(--accent); background: #1e293b; }
+    button.primary { background: var(--accent); color: #06101d; border-color: var(--accent); }
+    .kpis {
+      display: grid; grid-template-columns: repeat(auto-fit, minmax(195px, 1fr));
+      gap: 14px; margin-bottom: 20px;
+    }
+    .kpi {
+      background: var(--surface); border: 1px solid var(--border);
+      border-radius: 12px; padding: 16px 18px;
+    }
+    .kpi-label { font-size: 12px; color: var(--muted); margin-bottom: 6px; }
+    .kpi-val { font-size: 26px; font-weight: 800; }
+    .kpi-sub { font-size: 12px; color: var(--muted); margin-top: 4px; }
+    .c-ok { color: var(--ok); } .c-warn { color: var(--warn); } .c-crit { color: var(--crit); }
+    .toolbar {
+      display: flex; flex-wrap: wrap; justify-content: space-between; gap: 12px;
+      background: var(--surface); border: 1px solid var(--border);
+      border-radius: 12px; padding: 14px 18px; margin-bottom: 20px;
+    }
+    .filters { display: flex; flex-wrap: wrap; gap: 8px; }
+    .chip {
+      padding: 6px 12px; border-radius: 999px; font-size: 12px; font-weight: 600;
+      background: var(--surface-2); color: var(--muted); border: 1px solid var(--border);
+    }
+    .chip.active { background: var(--info-bg); color: var(--accent); border-color: var(--accent); }
+    .search {
+      min-width: 260px; background: var(--bg); color: var(--text);
+      border: 1px solid var(--border); border-radius: 8px; padding: 8px 12px; font-size: 13px;
+    }
+    .grid-2 { display: grid; grid-template-columns: 1.35fr 0.95fr; gap: 20px; margin-bottom: 20px; }
+    @media (max-width: 1050px) { .grid-2 { grid-template-columns: 1fr; } }
+    .card {
+      background: var(--surface); border: 1px solid var(--border);
+      border-radius: 14px; padding: 18px 20px; margin-bottom: 20px;
+    }
+    .card h2 {
+      font-size: 15px; font-weight: 700; margin-bottom: 14px;
+      display: flex; justify-content: space-between; align-items: center;
+    }
+    .finding {
+      border: 1px solid var(--border); background: var(--surface-2);
+      border-radius: 10px; padding: 14px; margin-bottom: 12px;
+    }
+    .finding-top { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 8px; margin-bottom: 8px; }
+    .badge {
+      display: inline-block; padding: 2px 8px; border-radius: 6px;
+      font-size: 11px; font-weight: 700; text-transform: uppercase;
+    }
+    .b-crit { background: var(--crit-bg); color: var(--crit); border: 1px solid rgba(239,68,68,0.35); }
+    .b-warn { background: var(--warn-bg); color: var(--warn); border: 1px solid rgba(245,158,11,0.35); }
+    .finding-title { font-size: 14px; font-weight: 700; margin-bottom: 6px; }
+    .finding-desc { font-size: 13px; color: var(--muted); margin-bottom: 10px; }
+    .docs-ref {
+      font-size: 12px; color: var(--text); background: var(--bg);
+      border: 1px dashed var(--border); border-radius: 8px; padding: 10px 12px; margin-bottom: 10px;
+    }
+    .docs-ref-title {
+      font-weight: 700; color: var(--accent); margin-bottom: 6px; font-size: 11px;
+      text-transform: uppercase; letter-spacing: 0.04em;
+    }
+    .doc-lines {
+      list-style: none; display: flex; flex-direction: column; gap: 5px;
+    }
+    .doc-lines li {
+      padding: 5px 8px; border-radius: 6px; background: var(--surface-2);
+      border-left: 3px solid var(--warn); font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      font-size: 11.5px;
+    }
+    .check-group { display: flex; flex-wrap: wrap; gap: 14px; font-size: 12px; }
+    .check-group label { display: inline-flex; align-items: center; gap: 5px; cursor: pointer; }
+    .ok-item {
+      padding: 10px 12px; border-radius: 8px; background: var(--surface-2);
+      border-left: 3px solid var(--ok); margin-bottom: 10px; font-size: 13px;
+    }
+    .ok-item strong { display: block; margin-bottom: 2px; }
+    .ok-item span { color: var(--muted); font-size: 12px; }
+    .table-wrap { overflow-x: auto; max-height: 440px; }
+    table { width: 100%; border-collapse: collapse; font-size: 12px; }
+    th, td { border-bottom: 1px solid var(--border); padding: 9px 10px; text-align: left; white-space: nowrap; }
+    th { color: var(--muted); font-weight: 700; background: var(--surface-2); position: sticky; top: 0; }
+    .cell-diff {
+      background: var(--crit-bg); color: #fca5a5; font-weight: 700;
+      border-left: 3px solid var(--crit);
+    }
+    .cell-warn {
+      background: var(--warn-bg); color: #fcd34d; font-weight: 600;
+      border-left: 3px solid var(--warn);
+    }
+    .draft-box {
+      width: 100%; min-height: 220px; background: var(--bg); color: var(--text);
+      border: 1px solid var(--border); border-radius: 10px; padding: 12px;
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 12px; margin-top: 10px;
+    }
+    .toast {
+      position: fixed; bottom: 20px; right: 20px; background: var(--ok); color: #052e16;
+      font-weight: 700; padding: 10px 16px; border-radius: 8px; font-size: 13px; display: none; z-index: 99;
+    }
+    @media print {
+      body { background: #fff; color: #000; padding: 0; }
+      .header-actions, .toolbar, button, .check-group { display: none !important; }
+      .card, header, .kpi, .finding { background: #fff; border-color: #cbd5e1; color: #000; }
+      .finding-desc, .meta, .ok-item span, .kpi-sub { color: #334155; }
+    }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <header>
+      <div>
+        <div class="eyebrow">Painel de Pré-Conformidade • SEI Extractor v5.2</div>
+        <h1>Processo SEI nº ${escHtml(auditData.processo)}</h1>
+        <div class="meta">
+          <span><strong>Contrato:</strong> ${escHtml(auditData.contrato)}</span>
+          <span><strong>Contratada:</strong> ${escHtml(auditData.contratada)}</span>
+          <span><strong>Valor Referência:</strong> ${escHtml(auditData.valorRef)}</span>
+          <span><strong>Gerado em:</strong> ${new Date().toLocaleString("pt-BR")}</span>
+        </div>
+      </div>
+      <div class="header-actions">
+        <button onclick="gerarMinuta()">Atualizar Minuta</button>
+        <button class="primary" onclick="copiarMinuta()">Copiar Minuta de Diligência</button>
+        <button onclick="window.print()">Imprimir / Salvar PDF</button>
+      </div>
+    </header>
+
+    <section class="kpis" id="kpis"></section>
+
+    <div class="toolbar">
+      <div class="filters">
+        <button class="chip active" onclick="setFilter('ALL', this)">Todos os Achados</button>
+        <button class="chip" onclick="setFilter('CRIT', this)">Críticos / Sem Leitura</button>
+        <button class="chip" onclick="setFilter('WARN', this)">Divergências / Atenção</button>
+        <button class="chip" onclick="setFilter('PEND', this)">Pendentes de Conferência</button>
+      </div>
+      <input id="searchInput" class="search" type="text" placeholder="Filtrar por documento, ID SEI, placa, chassi..." oninput="renderFindings()" />
+    </div>
+
+    <div class="grid-2">
+      <div class="card">
+        <h2>
+          <span>Pontos de Atenção &amp; Onde Conferir no SEI</span>
+          <span style="font-size:12px;color:var(--muted);font-weight:500;">Progresso salvo no navegador</span>
+        </h2>
+        <div id="findingsList"></div>
+      </div>
+
+      <div>
+        <div class="card">
+          <h2><span>O que Está Consistente na Extração</span></h2>
+          <div id="okList"></div>
+        </div>
+
+        <div class="card">
+          <h2><span>Minuta Prévia de Diligência / Análise</span></h2>
+          <p style="font-size:12px;color:var(--muted);">Inclui automaticamente os itens marcados como "Incluir na diligência".</p>
+          <textarea id="draftText" class="draft-box"></textarea>
+        </div>
+      </div>
+    </div>
+
+    <div class="card" id="itemsCard" style="display:none;">
+      <h2><span>Cruzamento de Bens / Veículos Identificados (Placas, Chassis e Ano-Modelo)</span></h2>
+      <div class="table-wrap"><table id="itemsTable"></table></div>
+    </div>
+
+    <div class="card">
+      <h2><span>Mapa Completo dos Documentos Extraídos</span></h2>
+      <div class="table-wrap"><table id="docsTable"></table></div>
+    </div>
+  </div>
+
+  <div class="toast" id="toast">Minuta copiada para a área de transferência!</div>
+
+  <script>
+    const AUDIT_DATA = ${JSON.stringify(auditData, null, 2)};
+    const STORAGE_KEY = "sei_preconf_" + AUDIT_DATA.processo;
+    let state = JSON.parse(localStorage.getItem(STORAGE_KEY) || "{}");
+    let currentFilter = "ALL";
+
+    function getItemState(id) {
+      if (!state[id]) state[id] = { checked: false, diligencia: true };
+      return state[id];
+    }
+    function saveState() {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+      renderKPIs();
+      gerarMinuta();
+    }
+    function toggleCheck(id) {
+      const s = getItemState(id);
+      s.checked = !s.checked;
+      saveState();
+      renderFindings();
+    }
+    function toggleDiligencia(id) {
+      const s = getItemState(id);
+      s.diligencia = !s.diligencia;
+      saveState();
+    }
+    function setFilter(f, btn) {
+      currentFilter = f;
+      document.querySelectorAll(".chip").forEach(c => c.classList.remove("active"));
+      btn.classList.add("active");
+      renderFindings();
+    }
+    function renderKPIs() {
+      const critCount = AUDIT_DATA.findings.filter(f => f.sev === "CRIT").length;
+      const warnCount = AUDIT_DATA.findings.filter(f => f.sev === "WARN").length;
+      const checkedCount = AUDIT_DATA.findings.filter(f => getItemState(f.id).checked).length;
+
+      document.getElementById("kpis").innerHTML = \`
+        <div class="kpi">
+          <div class="kpi-label">Documentos na Árvore</div>
+          <div class="kpi-val">\${AUDIT_DATA.docsTotal}</div>
+          <div class="kpi-sub">\${AUDIT_DATA.docsSemTexto} sem texto/OCR completo</div>
+        </div>
+        <div class="kpi">
+          <div class="kpi-label">Alertas Críticos</div>
+          <div class="kpi-val c-crit">\${critCount}</div>
+          <div class="kpi-sub">Conferência prioritária no SEI</div>
+        </div>
+        <div class="kpi">
+          <div class="kpi-label">Pontos de Atenção</div>
+          <div class="kpi-val c-warn">\${warnCount}</div>
+          <div class="kpi-sub">Divergências ou erros materiais</div>
+        </div>
+        <div class="kpi">
+          <div class="kpi-label">Itens Conformes</div>
+          <div class="kpi-val c-ok">\${AUDIT_DATA.okItems.length}</div>
+          <div class="kpi-sub">Validações preliminares OK</div>
+        </div>
+        <div class="kpi">
+          <div class="kpi-label">Conferidos pelo Analista</div>
+          <div class="kpi-val c-ok">\${checkedCount} / \${AUDIT_DATA.findings.length}</div>
+          <div class="kpi-sub">Checklist interativo</div>
+        </div>
+      \`;
+    }
+    function renderFindings() {
+      const q = document.getElementById("searchInput").value.trim().toLowerCase();
+      const list = document.getElementById("findingsList");
+      const filtered = AUDIT_DATA.findings.filter(f => {
+        const s = getItemState(f.id);
+        if (currentFilter === "CRIT" && f.sev !== "CRIT") return false;
+        if (currentFilter === "WARN" && f.sev !== "WARN") return false;
+        if (currentFilter === "PEND" && s.checked) return false;
+        if (!q) return true;
+        const extraDocs = (f.docsLista || []).join(" ");
+        return (f.titulo + " " + f.desc + " " + f.docs + " " + extraDocs).toLowerCase().includes(q);
+      });
+
+      if (!filtered.length) {
+        list.innerHTML = '<p style="color:var(--muted);font-size:13px;">Nenhum ponto de atenção para o filtro selecionado.</p>';
+        return;
+      }
+
+      list.innerHTML = filtered.map(f => {
+        const s = getItemState(f.id);
+        const badgeClass = f.sev === "CRIT" ? "b-crit" : "b-warn";
+        const listaHtml = (f.docsLista && f.docsLista.length)
+          ? \`<ul class="doc-lines">\${f.docsLista.map(line => \`<li>\${line}</li>\`).join("")}</ul>\`
+          : "";
+        return \`
+          <div class="finding">
+            <div class="finding-top">
+              <span class="badge \${badgeClass}">\${f.label}</span>
+              <span style="font-size:12px;color:var(--muted);">\${f.id}</span>
+            </div>
+            <div class="finding-title">\${f.titulo}</div>
+            <div class="finding-desc">\${f.desc}</div>
+            <div class="docs-ref">
+              <div class="docs-ref-title">\${f.docs}</div>
+              \${listaHtml}
+            </div>
+            <div class="check-group">
+              <label><input type="checkbox" \${s.checked ? "checked" : ""} onchange="toggleCheck('\${f.id}')" /> Conferido no SEI</label>
+              <label><input type="checkbox" \${s.diligencia ? "checked" : ""} onchange="toggleDiligencia('\${f.id}')" /> Incluir na diligência</label>
+            </div>
+          </div>
+        \`;
+      }).join("");
+    }
+    function renderOkList() {
+      document.getElementById("okList").innerHTML = AUDIT_DATA.okItems.map(o => \`
+        <div class="ok-item">
+          <strong>\${o.titulo}</strong>
+          <span>\${o.detalhe}</span>
+        </div>
+      \`).join("");
+    }
+    function renderItemsTable() {
+      if (!AUDIT_DATA.items || !AUDIT_DATA.items.length) return;
+      document.getElementById("itemsCard").style.display = "block";
+      document.getElementById("itemsTable").innerHTML = \`
+        <thead>
+          <tr>
+            <th>Item</th><th>Placa</th><th>Chassi(s) e Contagem</th>
+            <th>Ano Fab/Mod</th><th>Docs SEI</th><th>Diagnóstico</th>
+          </tr>
+        </thead>
+        <tbody>
+          \${AUDIT_DATA.items.map(r => \`
+            <tr>
+              <td><strong>\${r.item}</strong></td>
+              <td><strong>\${r.placa}</strong></td>
+              <td class="\${r.diffChassi ? "cell-diff" : ""}">\${r.chassis}</td>
+              <td class="\${r.diffAno ? "cell-warn" : ""}">\${r.anos}</td>
+              <td>\${r.docsRef}</td>
+              <td class="\${r.diffChassi ? "cell-diff" : (r.diffAno ? "cell-warn" : "")}">\${r.obs}</td>
+            </tr>
+          \`).join("")}
+        </tbody>
+      \`;
+    }
+    function renderDocsTable() {
+      document.getElementById("docsTable").innerHTML = \`
+        <thead>
+          <tr>
+            <th>#</th><th>Documento na Árvore</th><th>ID SEI</th>
+            <th>Tipo</th><th>Status</th><th>Chars</th><th>Arquivo Baixado</th>
+          </tr>
+        </thead>
+        <tbody>
+          \${AUDIT_DATA.documentos.map(d => \`
+            <tr>
+              <td>\${d.n}</td>
+              <td>\${d.titulo}</td>
+              <td><strong>\${d.idDocumento}</strong></td>
+              <td>\${d.tipo}</td>
+              <td class="\${d.alerta ? "cell-warn" : ""}">\${d.status}</td>
+              <td>\${d.chars.toLocaleString("pt-BR")}</td>
+              <td>\${d.baixado}</td>
+            </tr>
+          \`).join("")}
+        </tbody>
+      \`;
+    }
+    function gerarMinuta() {
+      const selecionados = AUDIT_DATA.findings.filter(f => getItemState(f.id).diligencia);
+      const linhas = selecionados.length
+        ? selecionados.map((f, idx) => \`\${idx + 1}. \${f.diligencia}\`)
+        : ["Nenhum apontamento selecionado para diligência."];
+      document.getElementById("draftText").value = [
+        \`PRÉ-CONFORMIDADE / DILIGÊNCIA — PROCESSO SEI nº \${AUDIT_DATA.processo}\`,
+        \`Contrato: \${AUDIT_DATA.contrato} | Contratada: \${AUDIT_DATA.contratada}\`,
+        "",
+        "Após análise documental preliminar dos autos, solicitam-se os seguintes esclarecimentos e/ou saneamento:",
+        "",
+        ...linhas
+      ].join("\\n");
+    }
+    function copiarMinuta() {
+      const ta = document.getElementById("draftText");
+      ta.select();
+      navigator.clipboard.writeText(ta.value);
+      const toast = document.getElementById("toast");
+      toast.style.display = "block";
+      setTimeout(() => { toast.style.display = "none"; }, 2200);
+    }
+
+    renderKPIs();
+    renderFindings();
+    renderOkList();
+    renderItemsTable();
+    renderDocsTable();
+    gerarMinuta();
+  <\/script>
+</body>
+</html>`;
+
+  const links = getLinks();
+  if (!links.length) {
+    console.warn("Nenhum documento encontrado. Expanda as pastas da árvore do processo.");
+    return;
+  }
+
+  log(`Processo: ${processoNumero} | Documentos: ${links.length} | Modo binários: ${CFG.modoDownloadBinarios}`);
+  const results = [];
+
+  for (let i = 0; i < links.length; i++) {
+    const a = links[i];
+    const titulo = clean(a.innerText || a.textContent) || `Documento ${i + 1}`;
+    const href = new URL(a.getAttribute("href"), location.href).href;
+    const ids = parseIds(href);
+    const before = readFrame();
+
+    a.scrollIntoView({ block: "nearest" });
+    a.click();
+
+    const state = await waitChange(before);
+
+    const doc = {
+      n: i + 1,
+      titulo,
+      idDocumento: ids.idDocumento,
+      idAnexo: ids.idAnexo,
+      status: "Pendente",
+      tipo: "HTML/SEI",
+      integridade: "Não avaliado",
+      chars: 0,
+      texto: "",
+      urlAnexo: "",
+      arquivoBaixado: false,
+      paginas: null,
+      paginasSemTexto: [],
+      erro: ""
+    };
+
+    const attachmentUrl = getAttachmentUrl(a, href, state.links);
+    doc.urlAnexo = attachmentUrl;
+
+    try {
+      const temTextoDireto = state.txt.length > 40 &&
+        !/Clique aqui para visualizar o conteúdo deste documento em uma nova janela/i.test(state.txt);
+
+      if (temTextoDireto) {
+        doc.texto = state.txt;
+        doc.chars = state.txt.length;
+        doc.status = "OK";
+        doc.integridade = "Texto extraído";
+
+      } else if (attachmentUrl) {
+        const response = await fetch(attachmentUrl, { credentials: "include" });
+        if (!response.ok) throw new Error(`HTTP ${response.status} ao baixar anexo`);
+
+        const buf = await response.arrayBuffer();
+        const mime = getMime(buf, response.headers.get("content-type"));
+        const ext = extFor(mime);
+        const fileName = downloadName(doc, ext);
+        const blob = new Blob([buf], { type: mime });
+
+        let outPdf = null;
+        if (mime === "application/pdf") {
+          outPdf = await extractPdf(buf);
+          doc.texto = outPdf.text;
+          doc.paginas = outPdf.pages;
+          doc.paginasSemTexto = outPdf.emptyPages;
+          doc.chars = doc.texto.length;
+          doc.tipo = "PDF";
+          doc.status = outPdf.emptyPages.length === outPdf.pages ? "PDF sem texto (imagem/escaneado)" : "OK (PDF)";
+          doc.integridade = outPdf.emptyPages.length ? "PDF com páginas sem texto" : "Texto extraído";
+
+        } else if (mime === "application/zip" || /wordprocessingml/.test(mime)) {
+          doc.texto = await extractDocx(buf);
+          doc.chars = doc.texto.length;
+          doc.tipo = "DOCX";
+          doc.status = "OK (DOCX)";
+          doc.integridade = "Texto extraído";
+
+        } else if (mime.startsWith("image/")) {
+          doc.tipo = mime;
+          doc.status = "Somente imagem (sem OCR)";
+          doc.integridade = "Arquivo original necessário para inspeção visual";
+
+        } else {
+          doc.tipo = mime;
+          doc.status = "Formato não textual";
+          doc.integridade = "Arquivo original necessário para inspeção";
+        }
+
+        const precisaLerAnexo = mime.startsWith("image/") ||
+          (!["application/pdf", "application/zip"].includes(mime) && !/wordprocessingml/.test(mime));
+        const semTextoExtraido = (mime === "application/pdf" && outPdf && outPdf.emptyPages.length > 0) || doc.chars < 25;
+
+        if (deveBaixarBinario({ precisaLerAnexo, semTextoExtraido, erro: false })) {
+          downloadBlob(blob, fileName);
+          doc.arquivoBaixado = true;
+          doc.nomeArquivo = fileName;
+          doc.integridade += " + arquivo baixado";
+        }
+
+      } else if (state.txt.length) {
+        doc.texto = state.txt;
+        doc.chars = state.txt.length;
+        doc.status = "Texto parcial/aviso";
+        doc.integridade = "Revisão manual necessária";
+
+      } else {
+        doc.status = state.blocked ? "Acesso ao frame bloqueado" : "Sem texto/anexo identificado";
+        doc.integridade = "Não extraído";
+      }
+
+    } catch (e) {
+      doc.erro = e?.message || String(e);
+      doc.status = "ERRO";
+      doc.integridade = "Falha na extração";
+      if (attachmentUrl && deveBaixarBinario({ precisaLerAnexo: true, semTextoExtraido: true, erro: true })) {
+        try {
+          const r2 = await fetch(attachmentUrl, { credentials: "include" });
+          if (r2.ok) {
+            const b2 = await r2.arrayBuffer();
+            const m2 = getMime(b2, r2.headers.get("content-type"));
+            const fn2 = downloadName(doc, extFor(m2));
+            downloadBlob(new Blob([b2], { type: m2 }), fn2);
+            doc.arquivoBaixado = true;
+            doc.nomeArquivo = fn2;
+          }
+        } catch (_) {}
+      }
+    }
+
+    results.push(doc);
+    log(`${i + 1}/${links.length}: ${titulo} — ${doc.status} (${doc.chars} chars)${doc.arquivoBaixado ? ` [baixado: ${doc.nomeArquivo}]` : ""}`);
+  }
+
+  window.__seiExtraido = results;
+
+  const counts = {};
+  for (const d of results) counts[d.status] = (counts[d.status] || 0) + 1;
+
+  const auditData = analisarPreConformidade(results, processoNumero);
+  window.__seiPreConformidade = auditData;
+
+  const report = {
+    versao: VERSION,
+    executadoEm: new Date().toISOString(),
+    processo: processoNumero,
+    urlProcesso: location.href,
+    totalDocumentos: results.length,
+    arquivosBaixados: results.filter(d => d.arquivoBaixado).length,
+    totalCaracteres: results.reduce((s, d) => s + d.chars, 0),
+    contagemStatus: counts,
+    preConformidade: auditData,
+    documentos: results.map(d => ({
+      n: d.n,
+      titulo: d.titulo,
+      idDocumento: d.idDocumento,
+      idAnexo: d.idAnexo,
+      tipo: d.tipo,
+      status: d.status,
+      integridade: d.integridade,
+      chars: d.chars,
+      paginas: d.paginas,
+      paginasSemTexto: d.paginasSemTexto,
+      arquivoBaixado: d.arquivoBaixado,
+      nomeArquivo: d.nomeArquivo || "",
+      urlAnexo: d.urlAnexo,
+      erro: d.erro
+    }))
+  };
+
+  window.__seiRelatorio = report;
+
+  if (CFG.exportarDashboardHtml) {
+    const htmlDashboard = buildDashboardHtml(auditData);
+    downloadBlob(
+      new Blob([htmlDashboard], { type: "text/html;charset=utf-8" }),
+      `sei_pre_conformidade_${safeName(processoNumero)}_v5_2.html`
+    );
+  }
+
+  if (CFG.exportarTxt) {
+    const txt = [
+      `SEI EXTRACTOR v${VERSION}`,
+      `Executado em: ${report.executadoEm}`,
+      `Processo: ${processoNumero}`,
+      `URL: ${report.urlProcesso}`,
+      `Total de documentos: ${results.length} | Binários baixados: ${report.arquivosBaixados}`,
+      `Total de caracteres: ${report.totalCaracteres}`,
+      `CONTAGEM: ${JSON.stringify(counts, null, 2)}`,
+      ...results.map(d => [
+        "\n" + "=".repeat(90),
+        `DOCUMENTO ${d.n}: ${d.titulo}`,
+        `ID documento: ${d.idDocumento || "-"} | ID anexo: ${d.idAnexo || "-"}`,
+        `Tipo: ${d.tipo} | Status: ${d.status} | Integridade: ${d.integridade}`,
+        `Caracteres: ${d.chars} | Arquivo baixado: ${d.arquivoBaixado ? d.nomeArquivo : "não"}`,
+        d.paginas ? `Páginas: ${d.paginas} | Sem texto: ${d.paginasSemTexto.join(", ") || "nenhuma"}` : "",
+        d.urlAnexo ? `URL do anexo: ${d.urlAnexo}` : "",
+        d.erro ? `ERRO: ${d.erro}` : "",
+        "\nCONTEÚDO:\n" + (d.texto || "[Sem conteúdo textual extraído]")
+      ].filter(Boolean).join("\n"))
+    ].join("\n");
+
+    downloadBlob(
+      new Blob([txt], { type: "text/plain;charset=utf-8" }),
+      "sei_documentos_extraidos_v5_2.txt"
+    );
+  }
+
+  if (CFG.exportarJson) {
+    downloadBlob(
+      new Blob([JSON.stringify(report, null, 2)], { type: "application/json;charset=utf-8" }),
+      "sei_relatorio_v5_2.json"
+    );
+  }
+
+  console.table(results.map(d => ({
+    n: d.n,
+    documento: d.titulo,
+    id: d.idDocumento,
+    tipo: d.tipo,
+    status: d.status,
+    chars: d.chars,
+    baixado: d.arquivoBaixado ? d.nomeArquivo : "não",
+    erro: d.erro
+  })));
+
+  log(`Concluído! Binários baixados nesta execução: ${report.arquivosBaixados}/${results.length}.`);
+  log("Abra o arquivo 'sei_pre_conformidade_..._v5_2.html' baixado para revisar o painel.");
+
+})().catch(e => console.error("[SEI Extractor v5.2] Falha geral:", e));
