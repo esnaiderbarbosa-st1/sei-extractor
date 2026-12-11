@@ -585,7 +585,7 @@
 
     const mapChecklist = lista => lista.map(d => {
       const cod = extrairCodigoSeiTitulo(d.titulo);
-      return cod ? `${d.titulo} (SEI ${cod})` : `${d.titulo} (ID ${d.idDocumento})`;
+      return cod ? `${d.titulo} (${cod})` : `${d.titulo} (ID ${d.idDocumento})`;
     }).join("; ");
 
     const checklistCge = {
@@ -797,11 +797,38 @@
       font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 12px; margin-top: 10px;
       line-height: 1.45;
     }
-    .decl-box {
-      width: 100%; min-height: 460px; background: var(--bg); color: var(--text);
-      border: 1px solid rgba(34, 197, 94, 0.35); border-radius: 10px; padding: 14px;
-      font-family: ui-monospace, SFMono-Regular, Menlo, monospace; font-size: 12px; margin-top: 10px;
-      line-height: 1.5;
+    .decl-preview {
+      background: #ffffff;
+      color: #111827;
+      border: 1px solid rgba(34, 197, 94, 0.5);
+      border-radius: 10px;
+      padding: 24px 28px;
+      margin-top: 12px;
+      font-family: "Times New Roman", Times, Georgia, serif;
+      font-size: 13.5px;
+      line-height: 1.45;
+      max-height: 620px;
+      overflow-y: auto;
+    }
+    .decl-preview table {
+      width: 100%;
+      border-collapse: collapse;
+      margin: 10px 0 14px 0;
+      font-size: 12.5px;
+    }
+    .decl-preview th, .decl-preview td {
+      border: 1px solid #1f2937;
+      padding: 6px 8px;
+      color: #111827;
+      background: #ffffff;
+      white-space: normal;
+      position: static;
+      vertical-align: top;
+    }
+    .decl-preview th {
+      background: #e5e7eb;
+      font-weight: 700;
+      text-align: center;
     }
     .modal-backdrop {
       position: fixed; inset: 0; background: rgba(4, 7, 13, 0.78);
@@ -851,7 +878,7 @@
       <div class="header-actions">
         <button class="ai-btn" onclick="abrirModalIA()">Importar Pente-Fino (IA)</button>
         <button onclick="copiarPromptIA()">Copiar Prompt de Auditoria</button>
-        <button class="ok-btn" onclick="copiarDeclaracao()">Copiar Declara\u00e7\u00e3o (IN CGE 03/2026)</button>
+        <button class="ok-btn" onclick="copiarDeclaracaoHtml()">Copiar Declara\u00e7\u00e3o (Tabela HTML p/ SEI)</button>
         <button class="primary" onclick="copiarMinuta()">Copiar Minuta de Dilig\u00eancia</button>
         <button onclick="window.print()">Imprimir / Salvar PDF</button>
       </div>
@@ -906,11 +933,11 @@
 
     <div class="card">
       <h2>
-        <span>Modelo Preenchido: Declara\u00e7\u00e3o de Conformidade (IN CGE n\u00ba 03/2026) - Pronto para Edita\u00e7\u00e3o no SEI</span>
-        <button class="ok-btn" style="padding:6px 12px;font-size:12px;" onclick="copiarDeclaracao()">Copiar Declara\u00e7\u00e3o Completa</button>
+        <span>Modelo Preenchido: Declara\u00e7\u00e3o de Conformidade (IN CGE n\u00ba 03/2026) - Com Tabela HTML para o SEI</span>
+        <button class="ok-btn" style="padding:6px 12px;font-size:12px;" onclick="copiarDeclaracaoHtml()">Copiar Declara\u00e7\u00e3o Formatada (Ctrl+V no SEI)</button>
       </h2>
-      <p style="font-size:12px;color:var(--muted);">Preenchido automaticamente com os dados extra\u00eddos do processo, c\u00f3digos SEI e achados ativos para voc\u00ea colar no editor do SEI e finalizar as corre\u00e7\u00f5es diretamente l\u00e1.</p>
-      <textarea id="declText" class="decl-box"></textarea>
+      <p style="font-size:12px;color:var(--muted);">Clique no bot\u00e3o verde acima e cole direto dentro do editor do SEI (<code>Ctrl + V</code>): a tabela do checklist e a formata\u00e7\u00e3o j\u00e1 v\u00e3o prontas para voc\u00ea editar os achados l\u00e1 dentro.</p>
+      <div id="declPreview" class="decl-preview" contenteditable="true"></div>
     </div>
 
     <div class="card" id="itemsCard" style="display:none;">
@@ -950,6 +977,7 @@
     let state = JSON.parse(localStorage.getItem(STORAGE_KEY) || "{}");
     let aiData = JSON.parse(localStorage.getItem(AI_STORAGE_KEY) || "null");
     let currentFilter = "ALL";
+    let ultimaDeclaracaoTexto = "";
 
     const PROMPT_AUDITORIA = [
       "Atue como Analista de Controle Interno da Pol\\u00edcia Militar do Estado do Acre (USCI/PMAC), aplicando a Lei Federal n\\u00ba 14.133/2021, o Decreto Estadual n\\u00ba 11.762/2025, a Portaria PMAC n\\u00ba 01/2026 e a IN CGE n\\u00ba 03/2026.",
@@ -988,7 +1016,15 @@
       const toast = document.getElementById("toast");
       toast.textContent = msg;
       toast.style.display = "block";
-      setTimeout(() => { toast.style.display = "none"; }, 2400);
+      setTimeout(() => { toast.style.display = "none"; }, 2600);
+    }
+
+    function escHtmlHtml(s) {
+      return String(s ?? "")
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;")
+        .replace(/"/g, "&quot;");
     }
 
     function getMergedFindings() {
@@ -1092,14 +1128,6 @@
           <div class="kpi-sub">Checklist interativo</div>
         </div>
       \`;
-    }
-
-    function escHtmlHtml(s) {
-      return String(s ?? "")
-        .replace(/&/g, "&amp;")
-        .replace(/</g, "&lt;")
-        .replace(/>/g, "&gt;")
-        .replace(/"/g, "&quot;");
     }
 
     function renderFindings() {
@@ -1232,85 +1260,99 @@
       const ck = BASE_AUDIT_DATA.checklistCge || {};
       const selecionados = getMergedFindings().filter(f => getItemState(f.id).diligencia);
 
-      const linhaChecklist = (rotulo, valorExtraido, obsPendencia = "") => {
-        const temDoc = Boolean(valorExtraido && valorExtraido.trim());
-        const statusMark = temDoc ? "[ X ] Sim   [   ] N\u00e3o" : "[   ] Sim   [ X ] N\u00e3o (Conferir)";
-        const obsBase = temDoc ? valorExtraido : "N\u00e3o localizado automaticamente (verificar no SEI/anexos)";
-        const obsFinal = obsPendencia ? \`\${obsBase} | ATEN\u00c7\u00c3O: \${obsPendencia}\` : obsBase;
-        return \`- \${rotulo}: \${statusMark} | Obs.: \${obsFinal}\`;
-      };
-
       const acharObsPorTermo = rx => {
         const m = selecionados.find(f => rx.test(f.titulo + " " + f.desc + " " + f.label));
         return m ? m.titulo : "";
       };
 
-      const blocoApontamentos = selecionados.length
-        ? [
-            "3. PONTOS DE ATEN\u00c7\u00c3O / RESSALVAS IDENTIFICADAS NA PR\u00c9-AN\u00c1LISE (EDITAR/EXCLUIR AP\u00d3S CONFER\u00caNCIA NO SEI)",
-            "",
-            ...selecionados.map((f, i) => \`3.\${i + 1}. [\${f.id}] \${f.titulo}: \${f.diligencia}\`),
-            ""
-          ]
-        : [
-            "3. AN\u00c1LISE DA INSTRU\u00c7\u00c3O PROCESSUAL E EXECU\u00c7\u00c3O",
-            "",
-            "Os autos encontram-se regularmente instru\u00eddos com os documentos exigidos pela Instru\u00e7\u00e3o Normativa CGE n\u00ba 03/2026 e pela Lei Federal n\u00ba 14.133/2021, havendo compatibilidade entre o objeto contratado, o empenho, a nota fiscal atestada e os termos de recebimento.",
-            ""
-          ];
+      const itensChecklist = [
+        { rotulo: "Contrato e Termos Aditivos Vigentes", val: ck.contrato, obs: acharObsPorTermo(/contrato|substitui|marca/i) },
+        { rotulo: "Publica\u00e7\u00e3o do Extrato do Contrato", val: ck.publicacao, obs: "" },
+        { rotulo: "Portaria de Nomea\u00e7\u00e3o do Gestor e Fiscal do Contrato", val: ck.portaria, obs: "" },
+        { rotulo: "Nota de Empenho", val: ck.empenho, obs: "" },
+        { rotulo: "Ordem de Servi\u00e7o / Entrega", val: ck.ordem, obs: "" },
+        { rotulo: "Nota Fiscal da Empresa", val: ck.notaFiscal, obs: acharObsPorTermo(/nota fiscal|carta de corre/i) },
+        { rotulo: "Atesto de Nota Fiscal", val: ck.atesto, obs: acharObsPorTermo(/atesto/i) },
+        { rotulo: "Termo de Recebimento Provis\u00f3rio (TRP)", val: ck.trp, obs: acharObsPorTermo(/provis[o\u00f3]rio|trp/i) },
+        { rotulo: "Termo de Recebimento Definitivo (TRD)", val: ck.trd, obs: acharObsPorTermo(/definitivo|trd|prospecto/i) },
+        { rotulo: "Relat\u00f3rio / Parecer de Fiscaliza\u00e7\u00e3o", val: ck.fiscalizacao, obs: acharObsPorTermo(/parecer|dtic|fiscaliza/i) },
+        { rotulo: "Certid\u00f5es de Regularidade Fiscal, Trabalhista e FGTS", val: ck.certidoes, obs: acharObsPorTermo(/certid|simples|sefaz|ocr/i) }
+      ];
 
-      const textoDeclaracao = [
-        "ESTADO DO ACRE",
-        "POL\u00cdCIA MILITAR",
-        "Rua Pl\u00e1cido de Castro, n\u00ba 70, - Bairro Centro, Rio Branco/AC, CEP 69900-080",
-        "",
-        "DECLARA\u00c7\u00c3O DE CONFORMIDADE N\u00ba [XXX]/2026/PMAC - CI",
-        "",
-        \`Processo SEI n\u00ba: \${BASE_AUDIT_DATA.processo}\`,
-        \`Contrato: \${BASE_AUDIT_DATA.contrato}\`,
-        \`Empresa Contratada: \${BASE_AUDIT_DATA.contratada}, CNPJ N\u00ba \${BASE_AUDIT_DATA.cnpjContratada || "[INFORMAR CNPJ]"}\`,
-        \`Objeto / Per\u00edodo: \${BASE_AUDIT_DATA.objetoResumo} [COMPLEMENTAR PER\u00cdODO / PARCELA]\`,
-        \`Valor de Refer\u00eancia: \${BASE_AUDIT_DATA.valorRef}\`,
-        "",
-        \`Trata-se de pedido de an\u00e1lise acerca da execu\u00e7\u00e3o da despesa decorrente do Contrato n\u00ba \${BASE_AUDIT_DATA.contrato}, cujo objeto \u00e9 \${BASE_AUDIT_DATA.objetoResumo}, destinado ao atendimento das demandas da Pol\u00edcia Militar do Estado do Acre (PMAC).\`,
-        "",
-        "Visando facilitar a confer\u00eancia e a visualiza\u00e7\u00e3o, a presente an\u00e1lise documental baseia-se no checklist estruturado abaixo. O modelo cumpre as diretrizes do Anexo \u00danico da Instru\u00e7\u00e3o Normativa n\u00ba 03/2026 da Controladoria-Geral do Estado do Acre, que disp\u00f5e sobre a formaliza\u00e7\u00e3o do Processo Administrativo de Despesa P\u00fablica (PADP).",
-        "",
-        "1. CHECKLIST DE VERIFICA\u00c7\u00c3O DOCUMENTAL (IN CGE 03/2026)",
-        "",
-        linhaChecklist("Contrato e Termos Aditivos Vigentes", ck.contrato, acharObsPorTermo(/contrato|substitui|marca/i)),
-        linhaChecklist("Publica\u00e7\u00e3o do Extrato do Contrato", ck.publicacao),
-        linhaChecklist("Portaria de Nomea\u00e7\u00e3o do Gestor e Fiscal do Contrato", ck.portaria),
-        linhaChecklist("Nota de Empenho", ck.empenho),
-        linhaChecklist("Ordem de Servi\u00e7o / Entrega", ck.ordem),
-        linhaChecklist("Nota Fiscal da Empresa", ck.notaFiscal, acharObsPorTermo(/nota fiscal|carta de corre/i)),
-        linhaChecklist("Atesto de Nota Fiscal", ck.atesto, acharObsPorTermo(/atesto/i)),
-        linhaChecklist("Termo de Recebimento Provis\u00f3rio (TRP)", ck.trp, acharObsPorTermo(/provis[o\u00f3]rio|trp/i)),
-        linhaChecklist("Termo de Recebimento Definitivo (TRD)", ck.trd, acharObsPorTermo(/definitivo|trd|prospecto/i)),
-        linhaChecklist("Relat\u00f3rio / Parecer de Fiscaliza\u00e7\u00e3o", ck.fiscalizacao, acharObsPorTermo(/parecer|dtic|fiscaliza/i)),
-        linhaChecklist("Certid\u00f5es de Regularidade Fiscal, Trabalhista e FGTS", ck.certidoes, acharObsPorTermo(/certid|simples|sefaz|ocr/i)),
-        "",
-        "2. DEMONSTRATIVO FINANCEIRO E OR\u00c7AMENT\u00c1RIO",
-        "",
-        \`- Nota(s) de Empenho: \${ck.empenho || "[INFORMAR NE]"}\`,
-        \`- Nota(s) Fiscal(is): \${ck.notaFiscal || "[INFORMAR NF]"} | Valor: \${BASE_AUDIT_DATA.valorRef}\`,
-        "- Reten\u00e7\u00f5es Tribut\u00e1rias (IRRF / INSS / ISS / Simples Nacional): [CONFERIR NA NF E CERTID\u00d5ES]",
-        "",
-        ...blocoApontamentos,
-        "4. CONCLUS\u00c3O",
-        "",
-        selecionados.length
-          ? "Diante do exposto, ap\u00f3s o saneamento/confer\u00eancia dos pontos acima indicados (ou mediante ressalvas registradas), atesta-se a conformidade documental da despesa para fins de liquida\u00e7\u00e3o e pagamento, nos termos da Instru\u00e7\u00e3o Normativa CGE n\u00ba 03/2026 e da Portaria PMAC n\u00ba 01/2026."
-          : "Diante do exposto, verifica-se que o presente processo administrativo encontra-se devidamente instru\u00eddo, raz\u00e3o pela qual esta Unidade Setorial de Controle Interno DECLARA A CONFORMIDADE documental da despesa para fins de liquida\u00e7\u00e3o e pagamento, nos termos da Instru\u00e7\u00e3o Normativa CGE n\u00ba 03/2026 e da Portaria PMAC n\u00ba 01/2026.",
-        "",
-        "Rio Branco - AC, [DATA].",
-        "",
-        "_________________________________________",
-        "ESNAIDER FERREIRA BARBOSA",
-        "Analista de Controle Interno - USCI/PMAC"
-      ].join("\\n");
+      const linhasTabelaHtml = itensChecklist.map(item => {
+        const temDoc = Boolean(item.val && item.val.trim());
+        const colSim = temDoc ? "[ X ] Sim" : "[ &nbsp; ] Sim";
+        const colNao = temDoc ? "[ &nbsp; ] N\u00e3o" : "[ X ] N\u00e3o";
+        const obsBase = temDoc
+          ? escHtmlHtml(item.val)
+          : "<em>N\u00e3o localizado automaticamente (verificar no SEI/anexos)</em>";
+        const obsFinal = item.obs
+          ? \`\${obsBase}<br/><span style="color:#b91c1c;font-weight:bold;">ATEN\u00c7\u00c3O: \${escHtmlHtml(item.obs)}</span>\`
+          : obsBase;
+        return \`
+          <tr>
+            <td style="border:1px solid #000;padding:5px 8px;">\${escHtmlHtml(item.rotulo)}</td>
+            <td style="border:1px solid #000;padding:5px 6px;text-align:center;white-space:nowrap;">\${colSim}</td>
+            <td style="border:1px solid #000;padding:5px 6px;text-align:center;white-space:nowrap;">\${colNao}</td>
+            <td style="border:1px solid #000;padding:5px 8px;">\${obsFinal}</td>
+          </tr>
+        \`;
+      }).join("");
 
-      document.getElementById("declText").value = textoDeclaracao;
+      const blocoApontamentosHtml = selecionados.length
+        ? \`
+          <p style="font-weight:bold;margin:14px 0 6px 0;">3. PONTOS DE ATEN\u00c7\u00c3O / RESSALVAS IDENTIFICADAS NA PR\u00c9-AN\u00c1LISE (EDITAR/EXCLUIR AP\u00d3S CONFER\u00caNCIA NO SEI)</p>
+          \${selecionados.map((f, i) => \`<p style="margin:0 0 6px 0;text-align:justify;"><strong>3.\${i + 1}. [\${escHtmlHtml(f.id)}] \${escHtmlHtml(f.titulo)}:</strong> \${escHtmlHtml(f.diligencia)}</p>\`).join("")}
+        \`
+        : \`
+          <p style="font-weight:bold;margin:14px 0 6px 0;">3. AN\u00c1LISE DA INSTRU\u00c7\u00c3O PROCESSUAL E EXECU\u00c7\u00c3O</p>
+          <p style="margin:0 0 8px 0;text-align:justify;">Os autos encontram-se regularmente instru\u00eddos com os documentos exigidos pela Instru\u00e7\u00e3o Normativa CGE n\u00ba 03/2026 e pela Lei Federal n\u00ba 14.133/2021, havendo compatibilidade entre o objeto contratado, o empenho, a nota fiscal atestada e os termos de recebimento.</p>
+        \`;
+
+      const conclusaoTexto = selecionados.length
+        ? "Diante do exposto, ap\u00f3s o saneamento/confer\u00eancia dos pontos acima indicados (ou mediante ressalvas registradas), atesta-se a conformidade documental da despesa para fins de liquida\u00e7\u00e3o e pagamento, nos termos da Instru\u00e7\u00e3o Normativa CGE n\u00ba 03/2026 e da Portaria PMAC n\u00ba 01/2026."
+        : "Diante do exposto, verifica-se que o presente processo administrativo encontra-se devidamente instru\u00eddo, raz\u00e3o pela qual esta Unidade Setorial de Controle Interno DECLARA A CONFORMIDADE documental da despesa para fins de liquida\u00e7\u00e3o e pagamento, nos termos da Instru\u00e7\u00e3o Normativa CGE n\u00ba 03/2026 e da Portaria PMAC n\u00ba 01/2026.";
+
+      const htmlDeclaracao = \`
+        <div style="font-family:'Times New Roman',Times,serif;font-size:12pt;color:#000;line-height:1.4;">
+          <p style="font-weight:bold;font-size:13pt;margin:0 0 12px 0;">DECLARA\u00c7\u00c3O DE CONFORMIDADE N\u00ba [XXX]/2026/PMAC - CI</p>
+          <p style="margin:0 0 12px 0;">
+            <strong>Contrato:</strong> \${escHtmlHtml(BASE_AUDIT_DATA.contrato)}<br/>
+            <strong>Empresa Contratada:</strong> \${escHtmlHtml(BASE_AUDIT_DATA.contratada)}, CNPJ N\u00ba \${escHtmlHtml(BASE_AUDIT_DATA.cnpjContratada || "[INFORMAR CNPJ]")}<br/>
+            <strong>Per\u00edodo / Refer\u00eancia:</strong> \${escHtmlHtml(BASE_AUDIT_DATA.objetoResumo)} [COMPLEMENTAR PER\u00cdODO / PARCELA]
+          </p>
+          <p style="text-align:justify;margin:0 0 10px 0;">
+            Trata-se de pedido de an\u00e1lise acerca da execu\u00e7\u00e3o da despesa decorrente do Contrato n\u00ba \${escHtmlHtml(BASE_AUDIT_DATA.contrato)}, cujo objeto \u00e9 \${escHtmlHtml(BASE_AUDIT_DATA.objetoResumo)}, destinado ao atendimento das demandas da Pol\u00edcia Militar do Estado do Acre (PMAC).
+          </p>
+          <p style="text-align:justify;margin:0 0 12px 0;">
+            Visando facilitar a confer\u00eancia e a visualiza\u00e7\u00e3o, a presente an\u00e1lise documental baseia-se no checklist estruturado abaixo. O modelo cumpre as diretrizes do Anexo \u00danico da Instru\u00e7\u00e3o Normativa n\u00ba 03/2026 da Controladoria-Geral do Estado do Acre, que disp\u00f5e sobre a formaliza\u00e7\u00e3o do Processo Administrativo de Despesa P\u00fablica (PADP).
+          </p>
+          <p style="font-weight:bold;margin:12px 0 6px 0;">1. CHECKLIST DE VERIFICA\u00c7\u00c3O DOCUMENTAL (IN CGE 03/2026)</p>
+          <table style="width:100%;border-collapse:collapse;border:1px solid #000;font-size:10.5pt;margin-bottom:14px;">
+            <thead>
+              <tr style="background:#e5e7eb;">
+                <th style="border:1px solid #000;padding:6px 8px;text-align:left;width:30%;">Documento Requisitado</th>
+                <th style="border:1px solid #000;padding:6px 8px;text-align:center;width:22%;" colspan="2">Consta no Processo?</th>
+                <th style="border:1px solid #000;padding:6px 8px;text-align:left;width:48%;">Observa\u00e7\u00e3o</th>
+              </tr>
+            </thead>
+            <tbody>
+              \${linhasTabelaHtml}
+            </tbody>
+          </table>
+          <p style="font-weight:bold;margin:12px 0 6px 0;">2. DEMONSTRATIVO FINANCEIRO E OR\u00c7AMENT\u00c1RIO</p>
+          <p style="margin:0 0 4px 0;"><strong>Nota(s) de Empenho:</strong> \${escHtmlHtml(ck.empenho || "[INFORMAR NE]")}</p>
+          <p style="margin:0 0 4px 0;"><strong>Nota(s) Fiscal(is):</strong> \${escHtmlHtml(ck.notaFiscal || "[INFORMAR NF]")} | <strong>Valor:</strong> \${escHtmlHtml(BASE_AUDIT_DATA.valorRef)}</p>
+          <p style="margin:0 0 10px 0;"><strong>Reten\u00e7\u00f5es Tribut\u00e1rias (IRRF / INSS / ISS / Simples Nacional):</strong> [CONFERIR NA NF E CERTID\u00d5ES]</p>
+          \${blocoApontamentosHtml}
+          <p style="font-weight:bold;margin:14px 0 6px 0;">4. CONCLUS\u00c3O</p>
+          <p style="text-align:justify;margin:0 0 12px 0;">\${escHtmlHtml(conclusaoTexto)}</p>
+        </div>
+      \`;
+
+      const preview = document.getElementById("declPreview");
+      preview.innerHTML = htmlDeclaracao;
+      ultimaDeclaracaoTexto = preview.innerText;
     }
 
     function copiarMinuta() {
@@ -1320,11 +1362,23 @@
       showToast("Minuta de dilig\u00eancia copiada!");
     }
 
-    function copiarDeclaracao() {
-      const ta = document.getElementById("declText");
-      ta.select();
-      navigator.clipboard.writeText(ta.value);
-      showToast("Declara\u00e7\u00e3o de Conformidade (IN CGE 03/2026) copiada!");
+    async function copiarDeclaracaoHtml() {
+      const preview = document.getElementById("declPreview");
+      const htmlContent = preview.innerHTML;
+      const plainContent = preview.innerText || ultimaDeclaracaoTexto;
+      try {
+        if (window.ClipboardItem && navigator.clipboard && navigator.clipboard.write) {
+          const item = new ClipboardItem({
+            "text/html": new Blob([htmlContent], { type: "text/html" }),
+            "text/plain": new Blob([plainContent], { type: "text/plain" })
+          });
+          await navigator.clipboard.write([item]);
+          showToast("Declara\u00e7\u00e3o com tabela HTML copiada! Cole no SEI (Ctrl+V).");
+          return;
+        }
+      } catch (_) {}
+      await navigator.clipboard.writeText(plainContent);
+      showToast("Declara\u00e7\u00e3o copiada em texto simples!");
     }
 
     function copiarPromptIA() {
